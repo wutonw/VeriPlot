@@ -646,7 +646,7 @@ fn prepare_series(
                 fit_y.push(if yv.is_finite() { yv + y_offset } else { f64::NAN });
             }
             let plain = format!("x(t) = {expr_x}, y(t) = {expr_y}");
-            let tex = format!("x(t) = {expr_x},\\; y(t) = {expr_y}");
+            let tex = format!("\\begin{{cases}}x(t) &= {expr_x}\\\\y(t) &= {expr_y}\\end{{cases}}");
             (plain, tex)
         } else {
             let expr_y = raw.get("formula").and_then(Value::as_str).unwrap_or("");
@@ -742,10 +742,13 @@ fn prepare_series(
     }
     let err_y = if let Some(ev) = raw.get("errY") {
         let parsed = parse_number_list(ev)?;
+        if let Some(bad) = parsed.iter().copied().find(|&e| !e.is_finite() || e < 0.0) {
+            return Err(format!("曲线 '{name}' 误差值必须为非负有限数，收到 {bad}"));
+        }
         if parsed.len() == 1 {
-            vec![parsed[0].abs(); x.len()]
+            vec![parsed[0]; x.len()]
         } else if parsed.len() == x.len() {
-            parsed.into_iter().map(f64::abs).collect()
+            parsed
         } else if parsed.is_empty() {
             Vec::new()
         } else {
@@ -1181,7 +1184,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
     let pad_top = if !title.trim().is_empty() { (70.0 * s).round() } else { (28.0 * s).round() };
     let pad_bottom = if is_polar { (48.0 * s).round() } else { (86.0 * s).round() };
 
-    let (main, residual) = if show_residuals && layout.height > 360.0 {
+    let (mut main, mut residual) = if show_residuals && layout.height > 360.0 {
         let avail_h = layout.height - pad_top - pad_bottom;
         let gap = (24.0 * s).round();
         let main_h = ((avail_h - gap) * 0.74).round().max(130.0);
@@ -1312,6 +1315,332 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
         }
     }
 
+    // 2D Legend & Formula planner (ported from src/engine/plotPlan.ts)
+    #[derive(Clone, Copy)]
+    struct PlanBox {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
+    struct SamplePt {
+        x: f64,
+        y: f64,
+        pad: f64,
+        weight: f64,
+    }
+    struct FormulaRow<'a> {
+        color: &'a str,
+        text: String,
+        indent: usize,
+        brace: usize,
+    }
+    let hits_box = |b: PlanBox, pts: &[SamplePt]| -> f64 {
+        if b.h <= 0.0 {
+            return 0.0;
+        }
+        pts.iter()
+            .filter(|pt| {
+                pt.x + pt.pad >= b.x
+                    && pt.x - pt.pad <= b.x + b.w
+                    && pt.y + pt.pad >= b.y
+                    && pt.y - pt.pad <= b.y + b.h
+            })
+            .map(|pt| pt.weight)
+            .sum()
+    };
+    let boxes_overlap_fn = |a: PlanBox, b: PlanBox| -> bool {
+        a.h > 0.0
+            && b.h > 0.0
+            && a.x < b.x + b.w + 6.0
+            && b.x < a.x + a.w + 6.0
+            && a.y < b.y + b.h + 6.0
+            && b.y < a.y + a.h + 6.0
+    };
+
+    let vis_legend: Vec<&PreparedSeries> = series
+        .iter()
+        .filter(|sr| {
+            show_legend
+                && sr.visible
+                && (if sr.is_formula { !sr.fit_x.is_empty() } else { !sr.x.is_empty() })
+        })
+        .collect();
+
+    let mut formula_rows: Vec<FormulaRow<'_>> = Vec::new();
+    for sr in &series {
+        if !sr.visible || !sr.show_formula || sr.formula_latex.is_empty() {
+            continue;
+        }
+        let raw_tex = sr.formula_latex.trim();
+        let is_cases = raw_tex.starts_with("\\begin{cases}") && raw_tex.ends_with("\\end{cases}");
+        let mut lines: Vec<String> = if is_cases {
+            let inner = raw_tex
+                .trim_start_matches("\\begin{cases}")
+                .trim_end_matches("\\end{cases}");
+            inner
+                .split("\\\\")
+                .map(|ln| ln.trim().replace("&=", "="))
+                .filter(|ln| !ln.is_empty())
+                .collect()
+        } else {
+            vec![raw_tex.to_string()]
+        };
+        if lines.is_empty() {
+            continue;
+        }
+        if let Some(r) = sr.r2 {
+            let r_str = if r < 1.0 && r > 0.99995 {
+                format!("{r:.6}")
+            } else {
+                format!("{r:.4}")
+            };
+            if let Some(last) = lines.last_mut() {
+                last.push_str(&format!(",\\;\\; R^{{2}} = {r_str}"));
+            }
+        }
+        let n_lines = lines.len();
+        for (i, line) in lines.into_iter().enumerate() {
+            formula_rows.push(FormulaRow {
+                color: sr.color.as_str(),
+                text: line,
+                indent: usize::from(is_cases),
+                brace: if is_cases && i == 0 { n_lines } else { 0 },
+            });
+        }
+    }
+
+    let l_row_h = (fonts.legend * 1.62).round();
+    let f_line_h = (fonts.formula * 1.65).round();
+    let raw_lw = if vis_legend.is_empty() {
+        0.0
+    } else {
+        vis_legend
+            .iter()
+            .map(|sr| estimate_width(&sr.name, fonts.legend, false))
+            .fold(60.0_f64, f64::max)
+            + 62.0 * s
+    };
+    let raw_fw = if formula_rows.is_empty() {
+        0.0
+    } else {
+        formula_rows
+            .iter()
+            .map(|row| {
+                estimate_width(&row.text, fonts.formula, true) + row.indent as f64 * fonts.formula
+            })
+            .fold(80.0_f64, f64::max)
+            + 26.0 * s
+    };
+    let lh = if vis_legend.is_empty() {
+        0.0
+    } else {
+        vis_legend.len() as f64 * l_row_h + 14.0 * s
+    };
+    let fh = if formula_rows.is_empty() {
+        0.0
+    } else {
+        formula_rows.len() as f64 * f_line_h + 14.0 * s
+    };
+
+    // Sample plot obstacles (curves + annotation labels) in initial main rect
+    let mut samples: Vec<SamplePt> = Vec::new();
+    if lh > 0.0 || fh > 0.0 {
+        let pol_cx = main.left + main.width / 2.0;
+        let pol_cy = main.top + main.height / 2.0 + 4.0;
+        let pol_rad = main.width.min(main.height) * 0.42;
+        for ser in &series {
+            if !ser.visible {
+                continue;
+            }
+            let (cy0, cy1) = if ser.right_axis { (y2_min, y2_max) } else { (y_min, y_max) };
+            let c_log_y = !ser.right_axis && is_log_y;
+            let c_inv_y = if ser.right_axis { inv_y2 } else { inv_y };
+            for (xs, ys) in [(&ser.x, &ser.y), (&ser.fit_x, &ser.fit_y)] {
+                if xs.is_empty() || ys.is_empty() {
+                    continue;
+                }
+                let step = (xs.len().min(ys.len()) + 255) / 256;
+                let mut prev: Option<(f64, f64)> = None;
+                let mut idx = 0usize;
+                while idx < xs.len().min(ys.len()) {
+                    let xv = xs[idx];
+                    let yv = ys[idx];
+                    idx += step.max(1);
+                    if !xv.is_finite() || !yv.is_finite() {
+                        prev = None;
+                        continue;
+                    }
+                    let (px, py) = if is_polar {
+                        let rr = if polar_clip { yv.max(0.0) } else { yv.abs() };
+                        let r_px = rr / r_max.max(1e-12) * pol_rad;
+                        let th = if polar_clip || yv >= 0.0 { xv } else { xv + PI };
+                        (pol_cx + th.cos() * r_px, pol_cy - th.sin() * r_px)
+                    } else {
+                        if (is_log_x && xv <= 0.0) || (c_log_y && yv <= 0.0) {
+                            prev = None;
+                            continue;
+                        }
+                        (
+                            map_x(xv, main, x_min, x_max, is_log_x, inv_x),
+                            map_y(yv, main, cy0, cy1, c_log_y, c_inv_y),
+                        )
+                    };
+                    if let Some((ox, oy)) = prev {
+                        if ser.fit_type != "scatter" {
+                            let seg_n = (((px - ox).hypot(py - oy) / 16.0).ceil() as usize).min(24);
+                            for k in 1..seg_n {
+                                let t = k as f64 / seg_n as f64;
+                                samples.push(SamplePt {
+                                    x: ox + (px - ox) * t,
+                                    y: oy + (py - oy) * t,
+                                    pad: 4.0,
+                                    weight: 1.0,
+                                });
+                            }
+                        }
+                    }
+                    samples.push(SamplePt { x: px, y: py, pad: 4.0, weight: 1.0 });
+                    prev = Some((px, py));
+                }
+            }
+        }
+        if !is_polar {
+            if let Some(anns) = p.get("annotations").and_then(Value::as_array) {
+                for ann in anns {
+                    let lbl = ann.get("label").and_then(Value::as_str).unwrap_or("");
+                    if lbl.trim().is_empty() {
+                        continue;
+                    }
+                    let ax = ann
+                        .get("x")
+                        .and_then(Value::as_f64)
+                        .filter(|xv| !(is_log_x && *xv <= 0.0))
+                        .map(|xv| map_x(xv, main, x_min, x_max, is_log_x, inv_x))
+                        .unwrap_or(main.left + 20.0);
+                    let use_r = has_right && ann.get("yAxis").and_then(Value::as_str) == Some("right");
+                    let (cy0, cy1) = if use_r { (y2_min, y2_max) } else { (y_min, y_max) };
+                    let c_log_y = !use_r && is_log_y;
+                    let c_inv_y = if use_r { inv_y2 } else { inv_y };
+                    let ay = ann
+                        .get("y")
+                        .and_then(Value::as_f64)
+                        .filter(|yv| !(c_log_y && *yv <= 0.0))
+                        .map(|yv| map_y(yv, main, cy0, cy1, c_log_y, c_inv_y))
+                        .unwrap_or(main.top + 16.0);
+                    samples.push(SamplePt {
+                        x: ax,
+                        y: ay,
+                        pad: (12.0 + lbl.chars().count() as f64 * 6.0).min(120.0),
+                        weight: 500.0,
+                    });
+                }
+            }
+        }
+        samples.retain(|pt| pt.x >= main.left && pt.x <= main.right && pt.y >= main.top && pt.y <= main.bottom);
+    }
+
+    let box_pad = 12.0 * s;
+    let corners = ["top-left", "top-right", "bottom-left", "bottom-right"];
+    let corner_box = |pos: &str, w: f64, h: f64| -> PlanBox {
+        PlanBox {
+            x: if pos.ends_with("left") { main.left + box_pad } else { main.right - w - box_pad },
+            y: if pos.starts_with("bottom") { main.bottom - h - box_pad } else { main.top + box_pad },
+            w,
+            h,
+        }
+    };
+    let opposite = if legend_pos.ends_with("right") { "top-left" } else { "top-right" };
+    let mut l_order = vec![legend_pos];
+    for c in corners {
+        if !l_order.contains(&c) {
+            l_order.push(c);
+        }
+    }
+    let mut f_order = vec![opposite];
+    for c in corners {
+        if !f_order.contains(&c) {
+            f_order.push(c);
+        }
+    }
+    let l_opts: Vec<(PlanBox, f64)> = l_order
+        .into_iter()
+        .map(|pos| {
+            let b = corner_box(pos, raw_lw, lh);
+            (b, hits_box(b, &samples))
+        })
+        .collect();
+    let f_opts: Vec<(PlanBox, f64)> = f_order
+        .into_iter()
+        .map(|pos| {
+            let b = corner_box(pos, raw_fw, fh);
+            (b, hits_box(b, &samples))
+        })
+        .collect();
+    let mut l_box = l_opts[0].0;
+    let mut f_box = f_opts[0].0;
+    let mut best_cost = f64::INFINITY;
+    for &(ab, ascore) in &l_opts {
+        for &(bb, bscore) in &f_opts {
+            let cost = ascore + bscore + if boxes_overlap_fn(ab, bb) { 1e6 } else { 0.0 };
+            if cost < best_cost {
+                best_cost = cost;
+                l_box = ab;
+                f_box = bb;
+            }
+        }
+    }
+
+    let rail = (if lh > 0.0 { raw_lw } else { 0.0 }).max(if fh > 0.0 { raw_fw } else { 0.0 }) + 26.0 * s;
+    let outside = !is_polar
+        && best_cost > 0.0
+        && fh + lh + 12.0 * s <= main.height
+        && main.width - rail >= 200.0_f64.max(main.width * 0.5);
+    if outside {
+        main.width -= rail;
+        main.right -= rail;
+        if let Some(ref mut res) = residual {
+            res.width -= rail;
+            res.right -= rail;
+        }
+        l_box = PlanBox {
+            x: layout.width - rail + 10.0 * s,
+            y: main.top,
+            w: raw_lw,
+            h: lh,
+        };
+        f_box = PlanBox {
+            x: l_box.x,
+            y: l_box.y + lh + if lh > 0.0 { 12.0 * s } else { 0.0 },
+            w: raw_fw,
+            h: fh,
+        };
+    } else {
+        let max_lw = (main.width * 0.65).min(layout.width * 0.56);
+        let max_fw = main.width * 0.62;
+        if lh > 0.0 && l_box.w > max_lw {
+            let right_aligned = l_box.x + l_box.w > main.left + main.width * 0.55;
+            l_box.w = max_lw;
+            if right_aligned {
+                l_box.x = main.right - l_box.w - box_pad;
+            }
+        }
+        if fh > 0.0 && f_box.w > max_fw {
+            let right_aligned = f_box.x + f_box.w > main.left + main.width * 0.55;
+            f_box.w = max_fw;
+            if right_aligned {
+                f_box.x = main.right - f_box.w - box_pad;
+            }
+        }
+    }
+
+    let box_clipped = [l_box, f_box].iter().any(|b| {
+        b.h > 0.0 && (b.x < 0.0 || b.x + b.w > layout.width || b.y < 0.0 || b.y + b.h > layout.height)
+    });
+    let legend_overlap = !outside && hits_box(l_box, &samples) > 0.0;
+    let formula_overlap = !outside && hits_box(f_box, &samples) > 0.0;
+    let boxes_overlap = boxes_overlap_fn(l_box, f_box);
+
     let mut parts = Vec::<String>::with_capacity(256);
     parts.push(format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{SANS_FONT}\">",
@@ -1352,6 +1681,9 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
     let minor_len = (3.5 * s).round();
     let mut axis_transform_map = serde_json::Map::new();
     let mut points_outside = 0usize;
+    let mut x_full_label = x_label.to_string();
+    let mut y_full_label = y_label.to_string();
+    let mut y2_full_label = y2_label.to_string();
 
     if is_polar {
         let cx = main.left + main.width / 2.0;
@@ -1877,6 +2209,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             }
             let r_x = layout.width - ((layout.width - main.right) * 0.24).max(20.0);
             let y2_full = format!("{y2_label}{}", y2_axis.suffix);
+            y2_full_label = y2_full.clone();
             if !y2_full.trim().is_empty() {
                 parts.push(render_text_svg(
                     &y2_full,
@@ -2023,6 +2356,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
 
         let x_axis_bottom = residual.map(|r| r.bottom).unwrap_or(main.bottom);
         let x_full = format!("{x_label}{}", x_axis.suffix);
+        x_full_label = x_full.clone();
         if !x_full.trim().is_empty() {
             parts.push(render_text_svg(
                 &x_full,
@@ -2038,6 +2372,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             ));
         }
         let y_full = format!("{y_label}{}", y_axis.suffix);
+        y_full_label = y_full.clone();
         if !y_full.trim().is_empty() {
             let y_lbl_x = (main.left * 0.24).round().max(22.0);
             parts.push(render_text_svg(
@@ -2056,61 +2391,35 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
         }
     }
 
-    // Legend & Formula badge
-    let vis_legend: Vec<&PreparedSeries> = series
-        .iter()
-        .filter(|sr| sr.visible && (if sr.is_formula { !sr.fit_x.is_empty() } else { !sr.x.is_empty() }))
-        .collect();
-    let mut legend_overlap = false;
-    let mut label_clipped = false;
+    // Legend & Formula badge (positioned by 2D planner above)
+    let mut label_clipped = box_clipped;
+    if !title.trim().is_empty() && estimate_width(title, fonts.title, false) > layout.width - 16.0 {
+        label_clipped = true;
+    }
+    if !x_full_label.trim().is_empty() && estimate_width(&x_full_label, fonts.axis_label, false) > layout.width - 16.0 {
+        label_clipped = true;
+    }
+    if !y_full_label.trim().is_empty() && estimate_width(&y_full_label, fonts.axis_label, false) > layout.height - 16.0 {
+        label_clipped = true;
+    }
+    if has_right && !y2_full_label.trim().is_empty() && estimate_width(&y2_full_label, fonts.axis_label, false) > layout.height - 16.0 {
+        label_clipped = true;
+    }
+    if lh > 0.0 && (raw_lw > l_box.w + 1.0 || (!outside && lh > main.height - 16.0)) {
+        label_clipped = true;
+    }
+    if fh > 0.0 && raw_fw > f_box.w + 1.0 {
+        label_clipped = true;
+    }
 
-    if show_legend && !vis_legend.is_empty() {
-        let row_h = (fonts.legend * 1.62).round();
-        let max_w = vis_legend
-            .iter()
-            .map(|sr| estimate_width(&sr.name, fonts.legend, false))
-            .fold(60.0_f64, f64::max);
-        let box_w = (max_w + 62.0 * s).min((main.width * 0.65).min(layout.width * 0.56));
-        let box_h = vis_legend.len() as f64 * row_h + 14.0 * s;
-        let pad = 12.0 * s;
-        let lx = if legend_pos.contains("left") {
-            main.left + pad
-        } else {
-            main.right - box_w - pad
-        };
-        let ly = if legend_pos.contains("bottom") {
-            main.bottom - box_h - pad
-        } else {
-            main.top + pad
-        };
-        if box_w > main.width - 20.0 || box_h > main.height - 20.0 {
-            label_clipped = true;
-        }
-        if !is_polar {
-            for ser in &vis_legend {
-                let (cy0, cy1) = if ser.right_axis { (y2_min, y2_max) } else { (y_min, y_max) };
-                let c_log_y = !ser.right_axis && is_log_y;
-                let c_inv_y = if ser.right_axis { inv_y2 } else { inv_y };
-                for i in 0..ser.x.len() {
-                    let xv = ser.x[i];
-                    let yv = ser.y[i];
-                    if !xv.is_finite() || !yv.is_finite() || (is_log_x && xv <= 0.0) || (c_log_y && yv <= 0.0) {
-                        continue;
-                    }
-                    let sx = map_x(xv, main, x_min, x_max, is_log_x, inv_x);
-                    let sy = map_y(yv, main, cy0, cy1, c_log_y, c_inv_y);
-                    if sx >= lx && sx <= lx + box_w && sy >= ly && sy <= ly + box_h {
-                        legend_overlap = true;
-                    }
-                }
-            }
-        }
+    if lh > 0.0 {
+        let (lx, ly, box_w, box_h) = (l_box.x, l_box.y, l_box.w, l_box.h);
         parts.push(format!(
             "<rect x=\"{lx:.2}\" y=\"{ly:.2}\" width=\"{box_w:.2}\" height=\"{box_h:.2}\" rx=\"6\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.1\"/>",
             colors.badge_bg, colors.badge_border
         ));
         for (i, ser) in vis_legend.iter().enumerate() {
-            let cy = ly + 7.0 * s + row_h * (i as f64 + 0.5);
+            let cy = ly + 7.0 * s + l_row_h * (i as f64 + 0.5);
             let x0 = lx + 12.0 * s;
             let x1 = x0 + 24.0 * s;
             if ser.fit_type != "scatter" {
@@ -2143,56 +2452,31 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
         }
     }
 
-    // Opposite-corner LaTeX formula badge
-    let formula_items: Vec<(&str, String)> = series
-        .iter()
-        .filter(|sr| sr.visible && sr.show_formula && !sr.formula_latex.is_empty())
-        .map(|sr| {
-            let tex = if let Some(r) = sr.r2 {
-                let r_str = if r < 1.0 && r > 0.99995 {
-                    format!("{r:.6}")
-                } else {
-                    format!("{r:.4}")
-                };
-                format!("{},\\;\\; R^{{2}} = {r_str}", sr.formula_latex)
-            } else {
-                sr.formula_latex.clone()
-            };
-            (sr.color.as_str(), tex)
-        })
-        .collect();
-    if !formula_items.is_empty() && !is_polar {
-        let line_h = (fonts.formula * 1.65).round();
-        let max_w = formula_items
-            .iter()
-            .map(|(_, tex)| estimate_width(tex, fonts.formula, true))
-            .fold(80.0_f64, f64::max);
-        let box_w = (max_w + 26.0 * s).min(main.width * 0.62);
-        let box_h = formula_items.len() as f64 * line_h + 14.0 * s;
-        let pad = 12.0 * s;
-        // Place opposite the legend horizontally on the top edge (or bottom if legend is top & wide)
-        let fx = if legend_pos.contains("left") {
-            main.right - box_w - pad
-        } else {
-            main.left + pad
-        };
-        let fy = if legend_pos.contains("top") && box_h > main.height * 0.45 {
-            main.bottom - box_h - pad
-        } else {
-            main.top + pad
-        };
+    if fh > 0.0 {
+        let (fx, fy, box_w, box_h) = (f_box.x, f_box.y, f_box.w, f_box.h);
         parts.push(format!(
             "<rect x=\"{fx:.2}\" y=\"{fy:.2}\" width=\"{box_w:.2}\" height=\"{box_h:.2}\" rx=\"6\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.1\"/>",
             colors.badge_bg, colors.badge_border
         ));
-        for (i, (col, tex)) in formula_items.iter().enumerate() {
-            let ty = fy + 7.0 * s + line_h * (i as f64 + 0.68);
+        for (i, row) in formula_rows.iter().enumerate() {
+            let ty = fy + 7.0 * s + f_line_h * (i as f64 + 0.68);
+            if row.brace > 0 {
+                let brace_h = row.brace as f64 * f_line_h;
+                let brace_y = fy + 7.0 * s + brace_h * 0.72;
+                let brace_fs = (brace_h * 0.85).round();
+                parts.push(format!(
+                    "<text x=\"{:.2}\" y=\"{brace_y:.2}\" font-family=\"{SERIF_FONT}\" font-size=\"{brace_fs:.1}\" fill=\"{}\">{{</text>",
+                    fx + 9.0 * s,
+                    row.color
+                ));
+            }
+            let tx = fx + 13.0 * s + row.indent as f64 * fonts.formula;
             parts.push(render_text_svg(
-                tex,
-                fx + 13.0 * s,
+                &row.text,
+                tx,
                 ty,
                 fonts.formula,
-                col,
+                row.color,
                 TextOpts {
                     align: "left",
                     math_mode: true,
@@ -2219,7 +2503,11 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             "y2Max": y2_max,
         },
         "quality": {
+            "outside": outside,
             "legendOverlap": legend_overlap,
+            "formulaOverlap": formula_overlap,
+            "boxesOverlap": boxes_overlap,
+            "boxClipped": box_clipped,
             "labelClipped": label_clipped,
             "pointsOutsideViewport": points_outside,
             "invalidLogPoints": invalid_log_points,
@@ -2300,5 +2588,74 @@ mod tests {
         assert!(ok);
         assert!(svg.contains("×10⁻¹² + 1"), "expected offset suffix in svg");
         assert!(rep["axisTransform"]["x"]["origin"].as_f64().is_some_and(|o| (o - 1.0).abs() < 1e-15));
+    }
+
+    #[test]
+    fn crowd_plot_flags_label_clipped_and_crowded_curves_move_outside() {
+        let crowd = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "2d",
+            "title": "Influence of processing conditions on the measured response of specimen 1 and specimen 2",
+            "plot2d": {
+                "xLabel": "Normalized fluorescence intensity (arbitrary units) measured at a calibrated detector position 48 hours after exposure",
+                "yLabel": "Signal (a.u.)",
+                "series": [{
+                    "name": "A control sample with an extremely long specimen identifier exceeding the plot area at final size",
+                    "x": [0, 1, 2, 3],
+                    "y": [1, 2, 3, 4]
+                }]
+            }
+        });
+        let job_small = options_from_args(&json!({"width": 500, "height": 350, "scale": 1}), Path::new("c.png"), false).unwrap();
+        let layout_small = PrintLayout::compute(&crowd, &job_small).unwrap();
+        let (_, rep_crowd, ok, _) = render_plot2d(&crowd, &layout_small).unwrap();
+        assert!(ok);
+        assert_eq!(rep_crowd["quality"]["labelClipped"], true, "quality={}", rep_crowd["quality"]);
+
+        let xs: Vec<f64> = (0..=100).map(|i| i as f64 / 10.0).collect();
+        let mut sers: Vec<Value> = (0..10)
+            .map(|i| json!({
+                "name": format!("Channel {}", i + 1),
+                "x": xs,
+                "y": xs.iter().map(|x| i as f64 + x.sin()).collect::<Vec<_>>(),
+                "fit": "line",
+                "markerSize": 0
+            }))
+            .collect();
+        sers.push(json!({
+            "name": "Orbit",
+            "parametric": {"x": "4.5+2*cos(t)", "y": "5+2*sin(t)"},
+            "showFormula": true
+        }));
+        let crowded = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "2d",
+            "plot2d": {
+                "legendPos": "top-left",
+                "annotations": [{"type": "point", "x": 1, "y": 9, "label": "Peak"}],
+                "series": sers
+            }
+        });
+        let job_lg = options_from_args(&json!({"width": 1200, "height": 800, "scale": 1}), Path::new("cr.svg"), true).unwrap();
+        let layout_lg = PrintLayout::compute(&crowded, &job_lg).unwrap();
+        let (svg, rep_lg, ok2, _) = render_plot2d(&crowded, &layout_lg).unwrap();
+        assert!(ok2);
+        let q = &rep_lg["quality"];
+        assert_eq!(q["outside"], true, "q={q}");
+        assert_eq!(q["legendOverlap"], false, "q={q}");
+        assert_eq!(q["formulaOverlap"], false, "q={q}");
+        assert_eq!(q["boxesOverlap"], false, "q={q}");
+        assert_eq!(q["boxClipped"], false, "q={q}");
+        let mut plain = String::new();
+        let mut in_tag = false;
+        for ch in svg.chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if !in_tag => plain.push(ch),
+                _ => {}
+            }
+        }
+        assert!(!plain.contains("begincases") && plain.contains('{') && plain.contains("x(t)") && plain.contains("y(t)"), "plain={plain}");
     }
 }

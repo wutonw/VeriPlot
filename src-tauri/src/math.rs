@@ -33,27 +33,62 @@ pub struct FitResult {
     pub metadata: serde_json::Value,
 }
 
-/// 解析包含 p (π) 与 e 的数值列表
+/// 解析包含 p (π) 与 e 的数值列表（支持分数 p/2、3p/4 及中文逗号/分号）
 pub fn parse_series_with_constants(text: &str) -> Result<Vec<f64>, String> {
     let mut out = Vec::new();
-    for raw in text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()) {
+    for raw in text.split(|c: char| c == ',' || c == ';' || c == '，' || c == '；' || c.is_whitespace()) {
         let item = raw.trim();
         if item.is_empty() {
             continue;
         }
-        let lower = item.to_lowercase().replace("π", "p").replace("pi", "p");
+        let lower = item.to_lowercase().replace('π', "p").replace("pi", "p");
         if let Ok(v) = lower.parse::<f64>() {
             if v.is_finite() {
                 out.push(v);
                 continue;
             }
         }
+        if let Some((lhs, rhs)) = lower.split_once('/') {
+            let sym = if let Some(prefix) = lhs.strip_suffix('p') {
+                Some((prefix, PI))
+            } else {
+                lhs.strip_suffix('e').map(|prefix| (prefix, E))
+            };
+            if let Some((coef_str, base)) = sym {
+                let denom = rhs
+                    .parse::<f64>()
+                    .map_err(|_| format!("无法解析数值: {}", item))?;
+                if !denom.is_finite() || denom.abs() < 1e-15 {
+                    return Err(format!("分母不能为零: {}", item));
+                }
+                let factor = match coef_str {
+                    "" | "+" => 1.0,
+                    "-" => -1.0,
+                    s => {
+                        let f = s.parse::<f64>().map_err(|_| format!("无法解析数值: {}", item))?;
+                        if !f.is_finite() {
+                            return Err(format!("无法解析数值: {}", item));
+                        }
+                        f
+                    }
+                };
+                out.push((factor * base) / denom);
+                continue;
+            }
+            return Err(format!("无法解析数值: {}", item));
+        }
         if lower.contains('p') {
             let part = lower.replace('p', "");
             let factor = match part.as_str() {
                 "" | "+" => 1.0,
                 "-" => -1.0,
-                s => s.parse::<f64>().map_err(|_| format!("无法解析数值: {}", item))?,
+                s => {
+                    let f = s.parse::<f64>().map_err(|_| format!("无法解析数值: {}", item))?;
+                    if !f.is_finite() {
+                        return Err(format!("无法解析数值: {}", item));
+                    }
+                    f
+                }
             };
             out.push(factor * PI);
         } else if lower.contains('e') {
@@ -61,7 +96,13 @@ pub fn parse_series_with_constants(text: &str) -> Result<Vec<f64>, String> {
             let factor = match part.as_str() {
                 "" | "+" => 1.0,
                 "-" => -1.0,
-                s => s.parse::<f64>().map_err(|_| format!("无法解析数值: {}", item))?,
+                s => {
+                    let f = s.parse::<f64>().map_err(|_| format!("无法解析数值: {}", item))?;
+                    if !f.is_finite() {
+                        return Err(format!("无法解析数值: {}", item));
+                    }
+                    f
+                }
             };
             out.push(factor * E);
         } else {
@@ -1011,6 +1052,29 @@ mod tests {
         let (m2, chi2_2, _) = poly_fit_weighted(&xs_shift, &ys, &sigs, 1).unwrap();
         assert!((m2.coeffs[1] - k).abs() < 1e-7);
         assert!((chi2_2 - res.metadata["chi2"].as_f64().unwrap()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parses_constant_fractions_and_chinese_delimiters() {
+        let vals = parse_series_with_constants("0, p/2, p, 3p/2, 2p").unwrap();
+        let expected = [0.0, PI / 2.0, PI, 1.5 * PI, 2.0 * PI];
+        assert_eq!(vals.len(), expected.len());
+        for (a, b) in vals.iter().zip(expected) {
+            assert!((a - b).abs() < 1e-12, "{a} vs {b}");
+        }
+
+        let cn = parse_series_with_constants("0，π/2；-3pi/4  2.5e/2").unwrap();
+        assert!((cn[0] - 0.0).abs() < 1e-12);
+        assert!((cn[1] - PI / 2.0).abs() < 1e-12);
+        assert!((cn[2] - (-0.75 * PI)).abs() < 1e-12);
+        assert!((cn[3] - 1.25 * E).abs() < 1e-12);
+
+        let sci = parse_series_with_constants("1e-3, -2.5").unwrap();
+        assert_eq!(sci, vec![1e-3, -2.5]);
+
+        assert!(parse_series_with_constants("p/0").is_err());
+        assert!(parse_series_with_constants("abc").is_err());
+        assert!(parse_series_with_constants("1/2").is_err());
     }
 }
 

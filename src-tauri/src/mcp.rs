@@ -696,8 +696,9 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 Ok(dir) => dir,
                 Err(e) => return text_result(format!("无法读取工作目录: {e}"), true),
             };
-            // Fast pure-Rust atomic batch when every item is 2D/Stats
+            // Fast pure-Rust atomic batch when every item is 2D/Stats/3D
             let mut native_jobs: Vec<(Value, PathBuf, Option<PathBuf>, crate::api::RenderJobInfo)> = Vec::new();
+            let mut native_inputs: Vec<PathBuf> = Vec::new();
             let mut all_native = !items.is_empty();
             for item in items {
                 let Some(out_s) = item.get("out").and_then(Value::as_str) else {
@@ -758,6 +759,8 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 if !vrep.ok {
                     return json_result(&serde_json::to_value(vrep).unwrap_or(Value::Null), true);
                 }
+                // Collect CSV/Excel inputs BEFORE expansion removes `csv` fields, using each item's spec_base.
+                native_inputs.extend(crate::api::csv_inputs(&parsed, &spec_base));
                 let resolved_text = match crate::api::resolve_spec_csv_references(&raw_text, &spec_base) {
                     Ok(t) => t,
                     Err(e) => return text_result(e, true),
@@ -769,17 +772,15 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 native_jobs.push((resolved_doc, out_p, rep_p, job));
             }
             if all_native {
-                let mut all_inputs: Vec<PathBuf> = Vec::new();
                 let mut all_outputs: Vec<PathBuf> = Vec::new();
-                for (doc, out_p, rep_p, _) in &native_jobs {
-                    all_inputs.extend(crate::api::csv_inputs(doc, &base));
+                for (_, out_p, rep_p, _) in &native_jobs {
                     all_outputs.push(out_p.clone());
                     if let Some(rp) = rep_p {
                         all_outputs.push(rp.clone());
                     }
                 }
                 if let Err(e) = crate::api::check_output_paths(
-                    all_inputs.iter().map(PathBuf::as_path),
+                    native_inputs.iter().map(PathBuf::as_path),
                     all_outputs.iter().map(PathBuf::as_path),
                 ) {
                     return text_result(e, true);
@@ -980,7 +981,7 @@ pub fn run_stdio_mcp() {
                 "capabilities": { "tools": {} },
                 "serverInfo": {
                     "name": "veriplot",
-                    "version": "2.0.0"
+                    "version": "2.0.1"
                 }
             }),
             "ping" => json!({}),
@@ -1170,5 +1171,31 @@ mod tests {
             Path::new(spec["plot2d"]["series"][0]["csv"].as_str().unwrap()),
             dir.join("data/signal.csv")
         );
+    }
+
+    #[test]
+    fn batch_render_rejects_overwriting_input_csv() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv_path = dir.path().join("data.csv");
+        fs::write(&csv_path, "x,y\n0,1\n1,2\n").unwrap();
+        let spec_path = dir.path().join("spec.json");
+        let spec = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "2d",
+            "plot2d": {
+                "series": [{ "csv": "data.csv", "xCol": "x", "yCol": "y" }]
+            }
+        });
+        fs::write(&spec_path, spec.to_string()).unwrap();
+        let res = handle_tool_call(
+            "batch_render_plots",
+            &json!({
+                "items": [{
+                    "spec": spec_path.to_string_lossy(),
+                    "out": csv_path.to_string_lossy()
+                }]
+            }),
+        );
+        assert_eq!(res["isError"], true, "expected overwrite rejection, got {res}");
     }
 }

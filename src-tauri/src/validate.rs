@@ -262,13 +262,45 @@ fn check_errors(value: Option<&Value>, points: Option<usize>, path: &str, errors
             }
             a.iter().position(invalid).map(|i| format!("{path}[{i}]"))
         }
-        // The project editor also accepts text expressions. Numeric literals
-        // are checked here; the renderer parses the remaining expressions.
-        Value::String(text) => text
-            .split(|c: char| c.is_whitespace() || ",;，；".contains(c))
-            .filter_map(|s| s.parse::<f64>().ok())
-            .any(|x| !x.is_finite() || x < 0.0)
-            .then(|| path.to_owned()),
+        Value::String(text) => {
+            if text.trim().is_empty() {
+                None
+            } else {
+                match crate::math::parse_series_with_constants(text) {
+                    Err(e) => {
+                        push_error(
+                            errors,
+                            "INVALID_ERROR_BAR",
+                            path,
+                            format!("误差解析失败: {e}"),
+                            Some(value.clone()),
+                            None,
+                            None,
+                        );
+                        return;
+                    }
+                    Ok(vals) => {
+                        if let Some(len) = points {
+                            if !vals.is_empty() && vals.len() != 1 && vals.len() != len {
+                                push_error(
+                                    errors,
+                                    "LENGTH_MISMATCH",
+                                    path,
+                                    format!("误差数组需与数据点一一对应：{} 个误差，{len} 个点", vals.len()),
+                                    None,
+                                    None,
+                                    Some("统一误差可用标量 errY".into()),
+                                );
+                                return;
+                            }
+                        }
+                        vals.iter()
+                            .position(|&x| !x.is_finite() || x < 0.0)
+                            .map(|_| path.to_owned())
+                    }
+                }
+            }
+        }
         v => invalid(v).then(|| path.to_owned()),
     };
     if let Some(key) = bad {
@@ -1062,7 +1094,50 @@ fn validate_plot2d(
                         }
                     }
                 }
-            } else if !has_formula && !has_param {
+            } else if has_formula {
+                if let Some(expr_s) = s.get("formula").and_then(Value::as_str) {
+                    if let Err(msg) = crate::native::expr::CompiledExpr::compile(expr_s) {
+                        push_error(
+                            errors,
+                            "INVALID_EXPRESSION",
+                            format!("{sp}.formula"),
+                            msg,
+                            Some(Value::String(expr_s.to_string())),
+                            None,
+                            None,
+                        );
+                    }
+                }
+            } else if has_param {
+                if let Some(param) = s.get("parametric").and_then(Value::as_object) {
+                    for axis in ["x", "y"] {
+                        match param.get(axis).and_then(Value::as_str) {
+                            Some(expr_s) if !expr_s.trim().is_empty() => {
+                                if let Err(msg) = crate::native::expr::CompiledExpr::compile(expr_s) {
+                                    push_error(
+                                        errors,
+                                        "INVALID_EXPRESSION",
+                                        format!("{sp}.parametric.{axis}"),
+                                        msg,
+                                        Some(Value::String(expr_s.to_string())),
+                                        None,
+                                        None,
+                                    );
+                                }
+                            }
+                            _ => push_error(
+                                errors,
+                                "MISSING_FIELD",
+                                format!("{sp}.parametric.{axis}"),
+                                format!("参数方程缺少非空表达式 {axis}(t)"),
+                                None,
+                                None,
+                                None,
+                            ),
+                        }
+                    }
+                }
+            } else {
                 if !has_xy {
                     push_error(
                         errors,
@@ -1130,27 +1205,91 @@ fn validate_plot2d(
                             }
                         }
                         (None, _) | (_, None) => {
-                            // 字符串形式由前端解析器处理，仅做空值拦截
-                            let sx = s
-                                .get("x")
-                                .and_then(|v| v.as_str())
-                                .map(|t| t.trim().is_empty())
-                                .unwrap_or(false);
-                            let sy = s
-                                .get("y")
-                                .and_then(|v| v.as_str())
-                                .map(|t| t.trim().is_empty())
-                                .unwrap_or(false);
-                            if sx || sy || !s.contains_key("x") || !s.contains_key("y") {
-                                push_error(
-                                    errors,
-                                    "EMPTY_SERIES",
-                                    &sp,
-                                    "曲线必须同时提供非空的 x 与 y 数据",
-                                    None,
-                                    None,
-                                    None,
-                                );
+                            let parse_vec = |key: &str| -> Result<Vec<f64>, String> {
+                                match s.get(key) {
+                                    None => Err("缺少必填数据".into()),
+                                    Some(Value::String(t)) => {
+                                        if t.trim().is_empty() {
+                                            Ok(Vec::new())
+                                        } else {
+                                            crate::math::parse_series_with_constants(t)
+                                        }
+                                    }
+                                    Some(Value::Array(a)) => a
+                                        .iter()
+                                        .map(|v| {
+                                            v.as_f64()
+                                                .filter(|n| n.is_finite())
+                                                .ok_or_else(|| "数组仅接受有限数值".to_string())
+                                        })
+                                        .collect(),
+                                    Some(Value::Number(n)) => n
+                                        .as_f64()
+                                        .filter(|v| v.is_finite())
+                                        .map(|v| vec![v])
+                                        .ok_or_else(|| "数值必须是有限数".to_string()),
+                                    _ => Err("数据类型无效，需为数值数组或数值文本".into()),
+                                }
+                            };
+                            let px = parse_vec("x");
+                            let py = parse_vec("y");
+                            match (px, py) {
+                                (Err(e), _) => {
+                                    push_error(
+                                        errors,
+                                        if !s.contains_key("x") { "EMPTY_SERIES" } else { "INVALID_NUMBER" },
+                                        format!("{sp}.x"),
+                                        e,
+                                        s.get("x").cloned(),
+                                        None,
+                                        None,
+                                    );
+                                }
+                                (_, Err(e)) => {
+                                    push_error(
+                                        errors,
+                                        if !s.contains_key("y") { "EMPTY_SERIES" } else { "INVALID_NUMBER" },
+                                        format!("{sp}.y"),
+                                        e,
+                                        s.get("y").cloned(),
+                                        None,
+                                        None,
+                                    );
+                                }
+                                (Ok(xs), Ok(ys)) if xs.is_empty() || ys.is_empty() => {
+                                    push_error(
+                                        errors,
+                                        "EMPTY_SERIES",
+                                        &sp,
+                                        "曲线必须同时提供非空的 x 与 y 数据",
+                                        None,
+                                        None,
+                                        None,
+                                    );
+                                }
+                                (Ok(xs), Ok(ys)) if xs.len() != ys.len() => {
+                                    push_error(
+                                        errors,
+                                        "LENGTH_MISMATCH",
+                                        &sp,
+                                        format!("X 与 Y 长度不一致：x 有 {} 个点，y 有 {} 个点", xs.len(), ys.len()),
+                                        None,
+                                        None,
+                                        None,
+                                    );
+                                }
+                                (Ok(xs), Ok(ys)) => {
+                                    check_errors(s.get("errY"), Some(ys.len()), &format!("{sp}.errY"), errors);
+                                    check_series_math_sanity(
+                                        &xs,
+                                        &ys,
+                                        s.get("fit").and_then(|v| v.as_str()),
+                                        s.get("degree").and_then(|v| v.as_f64()),
+                                        coord_mode_str,
+                                        &sp,
+                                        warnings,
+                                    );
+                                }
                             }
                         }
                     }
@@ -1478,6 +1617,18 @@ fn validate_field3d(
                     None,
                     None,
                 );
+            } else if let Some(expr_s) = f.get("expr").and_then(Value::as_str) {
+                if let Err(msg) = crate::native::expr::CompiledExpr2D::compile(expr_s) {
+                    push_error(
+                        errors,
+                        "INVALID_EXPRESSION",
+                        "field3d.expr",
+                        msg,
+                        Some(Value::String(expr_s.to_string())),
+                        None,
+                        None,
+                    );
+                }
             }
         }
         Some("scatter3") => {
@@ -1624,5 +1775,36 @@ mod tests {
         );
         assert_eq!(warnings.len(), 1);
         assert_eq!(warnings[0].code, "INVALID_LOG_VALUES");
+    }
+
+    #[test]
+    fn validates_expressions_and_string_series_consistently() {
+        let ok_frac = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[
+            {"x":"0, p/2, p, 3p/2, 2p","y":"0, 1, 0, -1, 0"}
+        ]}});
+        assert!(validate_spec_value(&ok_frac, None, true).ok);
+
+        let bad_frac = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[
+            {"x":"0, badtok, 2","y":"0, 1, 2"}
+        ]}});
+        let rep = validate_spec_value(&bad_frac, None, true);
+        assert!(!rep.ok && rep.errors.iter().any(|e| e.code == "INVALID_NUMBER"));
+
+        let bad_expr_2d = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[
+            {"formula":"bogus(x)"}
+        ]}});
+        let rep2 = validate_spec_value(&bad_expr_2d, None, true);
+        assert!(!rep2.ok && rep2.errors.iter().any(|e| e.code == "INVALID_EXPRESSION"));
+
+        let bad_expr_3d = json!({"apiVersion":"veriplot/v1","mode":"3d","field3d":{
+            "kind":"surface","expr":"log(x, y, 2)"
+        }});
+        let rep3 = validate_spec_value(&bad_expr_3d, None, true);
+        assert!(!rep3.ok && rep3.errors.iter().any(|e| e.code == "INVALID_EXPRESSION"));
+
+        let ok_expr_3d = json!({"apiVersion":"veriplot/v1","mode":"3d","field3d":{
+            "kind":"surface","expr":"log(x^2+1, 10) + lg(y^2+1) + 2x"
+        }});
+        assert!(validate_spec_value(&ok_expr_3d, None, true).ok);
     }
 }

@@ -458,8 +458,21 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                         let rx = x_zero.min(x_val);
                         let rw = (x_val - x_zero).abs().max(1.0);
                         parts.push(format!("<rect x=\"{rx:.2}\" y=\"{:.2}\" width=\"{rw:.2}\" height=\"{:.2}\" fill=\"{col}\"/>", by + 1.0, (bw - 2.0).max(2.0)));
+                        let x_lo = left + ((val - err - v_min) / (v_max - v_min)) * pw;
+                        let x_hi = left + ((val + err - v_min) / (v_max - v_min)) * pw;
+                        if err > 0.0 {
+                            let cy = by + bw / 2.0;
+                            let cap = (bw * 0.24).clamp(3.0, 7.0);
+                            parts.push(format!("<g stroke=\"{text_secondary}\" stroke-width=\"1.4\"><line x1=\"{x_lo:.2}\" y1=\"{cy:.2}\" x2=\"{x_hi:.2}\" y2=\"{cy:.2}\"/><line x1=\"{x_lo:.2}\" y1=\"{:.2}\" x2=\"{x_lo:.2}\" y2=\"{:.2}\"/><line x1=\"{x_hi:.2}\" y1=\"{:.2}\" x2=\"{x_hi:.2}\" y2=\"{:.2}\"/></g>", cy - cap, cy + cap, cy - cap, cy + cap));
+                        }
                         if show_vals {
-                            parts.push(format!("<text x=\"{:.2}\" y=\"{:.2}\" fill=\"{text_secondary}\" font-size=\"{fs_lbl:.1}\">{}</text>", x_val + 6.0, by + bw / 2.0 + fs_lbl * 0.34, fmt_val(val)));
+                            if val >= 0.0 {
+                                let lx = if err > 0.0 { x_hi + 6.0 } else { x_val + 6.0 };
+                                parts.push(format!("<text x=\"{lx:.2}\" y=\"{:.2}\" fill=\"{text_secondary}\" font-size=\"{fs_lbl:.1}\">{}</text>", by + bw / 2.0 + fs_lbl * 0.34, fmt_val(val)));
+                            } else {
+                                let lx = if err > 0.0 { x_lo - 6.0 } else { x_val - 6.0 };
+                                parts.push(format!("<text x=\"{lx:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{text_secondary}\" font-size=\"{fs_lbl:.1}\">{}</text>", by + bw / 2.0 + fs_lbl * 0.34, fmt_val(val)));
+                            }
                         }
                     } else {
                         let bx = g_start + si as f64 * bw;
@@ -541,4 +554,32 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
 
     parts.push("</svg>".into());
     Ok((parts.join("\n"), report, true, 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native::options_from_args;
+    use std::path::Path;
+
+    #[test]
+    fn horizontal_bar_renders_error_bars() {
+        let doc = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "stats": {
+                "kind": "bar",
+                "horizontal": true,
+                "showValues": true,
+                "categories": ["A", "B"],
+                "series": [{ "name": "S1", "values": [10, 20], "err": [1.5, 2.5] }]
+            }
+        });
+        let job = options_from_args(&json!({"width": 800, "height": 500, "scale": 1}), Path::new("hb.svg"), true).unwrap();
+        let layout = PrintLayout::compute(&doc, &job).unwrap();
+        let (svg, _, ok, _) = render_stats(&doc, &layout).unwrap();
+        assert!(ok);
+        // Each error bar emits a <g stroke=...><line .../><line .../><line .../></g>
+        assert!(svg.contains("<g stroke=\"") && svg.matches("<line x1=\"").count() >= 6, "expected horizontal error bars in svg: {svg}");
+    }
 }

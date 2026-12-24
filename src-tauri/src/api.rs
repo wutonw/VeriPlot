@@ -161,6 +161,10 @@ impl AppApiState {
 
 pub fn parse_cli_args() -> CliAction {
     let args: Vec<String> = env::args().skip(1).collect();
+    parse_cli_args_from(&args)
+}
+
+fn parse_cli_args_from(args: &[String]) -> CliAction {
     if args.is_empty() {
         return CliAction::GuiOpen { path: None };
     }
@@ -177,6 +181,7 @@ pub fn parse_cli_args() -> CliAction {
     let mut schema_feature: Option<String> = None;
     let mut dump_schema = false;
     let mut run_mcp = false;
+    let mut run_doctor = false;
     let mut strict = false;
     let mut sample_rows: usize = 5;
     let mut inspect_offset: usize = 0;
@@ -194,7 +199,7 @@ pub fn parse_cli_args() -> CliAction {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => return CliAction::ShowHelp,
-            "--doctor" if args.len()==1 => return CliAction::Doctor,
+            "--doctor" => run_doctor = true,
             "-V" | "--version" => return CliAction::ShowVersion,
             "--mcp" => run_mcp = true,
             "--schema" => dump_schema = true,
@@ -359,6 +364,7 @@ pub fn parse_cli_args() -> CliAction {
 
     if [
         run_mcp,
+        run_doctor,
         dump_schema,
         validate_in.is_some(),
         inspect_in.is_some(),
@@ -373,6 +379,9 @@ pub fn parse_cli_args() -> CliAction {
         > 1
     {
         return CliAction::Error("一次只能指定一个操作，例如 --validate 或 --render".into());
+    }
+    if run_doctor {
+        return CliAction::Doctor;
     }
     if batch_in.is_some()
         && (width.is_some()
@@ -1387,5 +1396,13 @@ mod tests {
             resolve_rel_path(Path::new("a"), "../../x.csv"),
             PathBuf::from("..").join("x.csv")
         );
+    }
+
+    #[test]
+    fn doctor_accepts_strict_flag() {
+        let args = vec!["--doctor".to_string(), "--strict".to_string()];
+        assert!(matches!(parse_cli_args_from(&args), CliAction::Doctor));
+        let conflict = vec!["--doctor".to_string(), "--mcp".to_string()];
+        assert!(matches!(parse_cli_args_from(&conflict), CliAction::Error(_)));
     }
 }

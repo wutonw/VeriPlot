@@ -269,54 +269,6 @@ export function applyBatchTransform(
   return { result: out, error: null };
 }
 
-/** 列主元高斯消元，同时计算逆矩阵以求取参数标准误差 */
-function solveLinearSystem(A: number[][], b: number[]): { x: number[]; inv: number[][] } | null {
-  const n = b.length;
-  const mat = A.map((row) => [...row]);
-  const rhs = [...b];
-  const inv: number[][] = Array.from({ length: n }, (_, i) =>
-    Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))
-  );
-
-  for (let col = 0; col < n; col++) {
-    let pivotRow = col;
-    let maxVal = Math.abs(mat[col][col]);
-    for (let r = col + 1; r < n; r++) {
-      if (Math.abs(mat[r][col]) > maxVal) {
-        maxVal = Math.abs(mat[r][col]);
-        pivotRow = r;
-      }
-    }
-    if (maxVal < 1e-14) return null;
-
-    if (pivotRow !== col) {
-      [mat[col], mat[pivotRow]] = [mat[pivotRow], mat[col]];
-      [rhs[col], rhs[pivotRow]] = [rhs[pivotRow], rhs[col]];
-      [inv[col], inv[pivotRow]] = [inv[pivotRow], inv[col]];
-    }
-
-    const pivot = mat[col][col];
-    for (let j = 0; j < n; j++) {
-      mat[col][j] /= pivot;
-      inv[col][j] /= pivot;
-    }
-    rhs[col] /= pivot;
-
-    for (let r = 0; r < n; r++) {
-      if (r === col) continue;
-      const factor = mat[r][col];
-      if (Math.abs(factor) < 1e-18) continue;
-      for (let j = 0; j < n; j++) {
-        mat[r][j] -= factor * mat[col][j];
-        inv[r][j] -= factor * inv[col][j];
-      }
-      rhs[r] -= factor * rhs[col];
-    }
-  }
-
-  return { x: rhs, inv };
-}
-
 function evalPoly(coeffs: number[], x: number): number {
   let acc = 0;
   for (let i = coeffs.length - 1; i >= 0; i--) {

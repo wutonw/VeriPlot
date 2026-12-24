@@ -1,6 +1,39 @@
 //! Safe recursive-descent expression parser and evaluator for 1D formulas & parametric curves.
 
-use std::f64::consts::{E, PI};
+use std::f64::consts::{E, PI, TAU};
+
+fn is_known_fn(lower: &str) -> bool {
+    matches!(
+        lower,
+        "sin"
+            | "cos"
+            | "tan"
+            | "asin"
+            | "acos"
+            | "atan"
+            | "atan2"
+            | "sinh"
+            | "cosh"
+            | "tanh"
+            | "sqrt"
+            | "abs"
+            | "exp"
+            | "ln"
+            | "log"
+            | "log10"
+            | "lg"
+            | "log2"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "min"
+            | "max"
+            | "pow"
+            | "hypot"
+            | "sign"
+            | "sinc"
+    )
+}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
@@ -77,14 +110,31 @@ fn tokenize(input: &str) -> Result<Vec<Token>, String> {
             }
             '/' | '÷' => tokens.push(Token::Slash),
             '^' => tokens.push(Token::Caret),
-            '(' => tokens.push(Token::LParen),
-            ')' => tokens.push(Token::RParen),
-            ',' => tokens.push(Token::Comma),
+            '(' | '（' => tokens.push(Token::LParen),
+            ')' | '）' => tokens.push(Token::RParen),
+            ',' | '，' => tokens.push(Token::Comma),
             _ => return Err(format!("表达式含不支持的字符: '{ch}'")),
         }
         i += 1;
     }
-    Ok(tokens)
+
+    // 注入隐式乘法（与前端 expr.ts 保持一致）：2x -> 2*x、2pi -> 2*pi、3sin(x) -> 3*sin(x)、(x+1)(x-1) -> (x+1)*(x-1)
+    let mut out = Vec::with_capacity(tokens.len());
+    for cur in tokens {
+        if let Some(prev) = out.last() {
+            let prev_is_val = match prev {
+                Token::Number(_) | Token::RParen => true,
+                Token::Ident(name) => !is_known_fn(&name.to_ascii_lowercase()),
+                _ => false,
+            };
+            let cur_starts_val = matches!(cur, Token::Ident(_) | Token::LParen);
+            if prev_is_val && cur_starts_val {
+                out.push(Token::Star);
+            }
+        }
+        out.push(cur);
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone)]
@@ -127,14 +177,27 @@ impl Expr {
                     "sqrt" => a0.sqrt(),
                     "abs" => a0.abs(),
                     "exp" => a0.exp(),
-                    "ln" | "log" => a0.ln(),
-                    "log10" => a0.log10(),
+                    "ln" => a0.ln(),
+                    "log" => {
+                        if args.len() == 2 {
+                            a0.ln() / a1.ln()
+                        } else {
+                            a0.ln()
+                        }
+                    }
+                    "lg" | "log10" => a0.log10(),
                     "log2" => a0.log2(),
                     "floor" => a0.floor(),
                     "ceil" => a0.ceil(),
                     "round" => a0.round(),
-                    "min" => a0.min(a1),
-                    "max" => a0.max(a1),
+                    "min" => args
+                        .iter()
+                        .map(|e| e.eval(x, y))
+                        .fold(f64::INFINITY, f64::min),
+                    "max" => args
+                        .iter()
+                        .map(|e| e.eval(x, y))
+                        .fold(f64::NEG_INFINITY, f64::max),
                     "pow" => a0.powf(a1),
                     "hypot" => a0.hypot(a1),
                     "sign" => {
@@ -264,36 +327,24 @@ impl Parser {
                         return Err(format!("函数 {name} 缺少右括号 ')'"));
                     }
                     let lower = name.to_ascii_lowercase();
-                    if !matches!(
-                        lower.as_str(),
-                        "sin"
-                            | "cos"
-                            | "tan"
-                            | "asin"
-                            | "acos"
-                            | "atan"
-                            | "atan2"
-                            | "sinh"
-                            | "cosh"
-                            | "tanh"
-                            | "sqrt"
-                            | "abs"
-                            | "exp"
-                            | "ln"
-                            | "log"
-                            | "log10"
-                            | "log2"
-                            | "floor"
-                            | "ceil"
-                            | "round"
-                            | "min"
-                            | "max"
-                            | "pow"
-                            | "hypot"
-                            | "sign"
-                            | "sinc"
-                    ) {
+                    if !is_known_fn(&lower) {
                         return Err(format!("不支持的函数: {name}"));
+                    }
+                    let argc = args.len();
+                    let arity_ok = match lower.as_str() {
+                        "log" => matches!(argc, 1 | 2),
+                        "atan2" | "pow" | "hypot" => argc == 2,
+                        "min" | "max" => argc >= 1,
+                        _ => argc == 1,
+                    };
+                    if !arity_ok {
+                        let expected = match lower.as_str() {
+                            "log" => "1 或 2",
+                            "atan2" | "pow" | "hypot" => "2",
+                            "min" | "max" => "至少 1",
+                            _ => "1",
+                        };
+                        return Err(format!("函数 {name}() 需要 {expected} 个参数，当前为 {argc} 个"));
                     }
                     Ok(Expr::Call(lower, args))
                 } else {
@@ -301,7 +352,8 @@ impl Parser {
                         "x" => Ok(Expr::VarX),
                         "y" if self.allow_y => Ok(Expr::VarY),
                         "t" | "theta" | "θ" if !self.allow_y => Ok(Expr::VarX),
-                        "pi" | "π" => Ok(Expr::Num(PI)),
+                        "pi" | "p" | "π" => Ok(Expr::Num(PI)),
+                        "tau" => Ok(Expr::Num(TAU)),
                         "e" => Ok(Expr::Num(E)),
                         _ => Err(format!("未知变量或常量: {name}")),
                     }
@@ -401,5 +453,29 @@ mod tests {
 
         let h = CompiledExpr2D::compile("sinc(hypot(x, y))").unwrap();
         assert!((h.eval(0.0, 0.0) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn matches_frontend_log_base_implicit_mul_constants_and_fullwidth() {
+        let log10_2 = CompiledExpr2D::compile("log(x, 10)").unwrap().eval(2.0, 0.0);
+        assert!((log10_2 - 2.0_f64.log10()).abs() < 1e-12, "got {log10_2}");
+        assert!((CompiledExpr::compile("log(100, 10)").unwrap().eval(0.0) - 2.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("log(e)").unwrap().eval(0.0) - 1.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("lg(1000)").unwrap().eval(0.0) - 3.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("log（x，10）").unwrap().eval(100.0) - 2.0).abs() < 1e-12);
+
+        assert!((CompiledExpr::compile("2x").unwrap().eval(3.5) - 7.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("2pi").unwrap().eval(0.0) - TAU).abs() < 1e-12);
+        assert!((CompiledExpr::compile("2p").unwrap().eval(0.0) - TAU).abs() < 1e-12);
+        assert!((CompiledExpr::compile("tau").unwrap().eval(0.0) - TAU).abs() < 1e-12);
+        assert!((CompiledExpr::compile("3sin(x)").unwrap().eval(PI / 2.0) - 3.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("(x+1)(x-1)").unwrap().eval(4.0) - 15.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("min(5, 2, 9, 3)").unwrap().eval(0.0) - 2.0).abs() < 1e-12);
+        assert!((CompiledExpr::compile("max(5, 2, 9, 3)").unwrap().eval(0.0) - 9.0).abs() < 1e-12);
+
+        assert!(CompiledExpr::compile("log(1, 2, 3)").is_err());
+        assert!(CompiledExpr::compile("sin(1, 2)").is_err());
+        assert!(CompiledExpr::compile("pow(2)").is_err());
+        assert!(CompiledExpr::compile("min()").is_err());
     }
 }
