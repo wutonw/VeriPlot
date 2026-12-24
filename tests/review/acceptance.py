@@ -7,7 +7,7 @@ from pathlib import Path
 import sys, subprocess, json, hashlib, tempfile, struct, re
 root=Path(__file__).resolve().parent
 kit=Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'agent_test_kit').resolve()
-exe=kit/'画个图吧.exe'
+exe=(kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
 out=Path(tempfile.mkdtemp(prefix='acceptance-',dir=root))
 results={'exe':str(exe),'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'checks':[]}
 def read(path):

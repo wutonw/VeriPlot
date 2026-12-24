@@ -42,23 +42,23 @@ VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提�
 
 ```powershell
 # 1. 纯 Rust 无头渲染器自检（零 WebView2）
-.\画个图吧.exe --doctor
+.\veriplot.exe --doctor
 
 # 2. 极速检查 CSV 或多工作表 Excel（含列名、类型、缺失数、极值行号与坐标 minAtX/maxAtX）
-.\画个图吧.exe --inspect experiment.xlsx --sheet Sheet2 --sample-rows 5
+.\veriplot.exe --inspect experiment.xlsx --sheet Sheet2 --sample-rows 5
 
 # 3. 严格校验声明式 veriplot/v1 指令（向后兼容 drawlogic/v1）
-.\画个图吧.exe --validate fig1.json --strict
+.\veriplot.exe --validate fig1.json --strict
 
 # 4. 导出 89mm 期刊矢量 PDF 或 600 DPI 灰度 LZW TIFF
-.\画个图吧.exe --render fig1.json --out fig1.pdf --width-mm 89 --strict --report fig1.report.json
-.\画个图吧.exe --render fig1.json --out fig1.tif --width-mm 89 --dpi 600 --grayscale --strict
+.\veriplot.exe --render fig1.json --out fig1.pdf --width-mm 89 --strict --report fig1.report.json
+.\veriplot.exe --render fig1.json --out fig1.tif --width-mm 89 --dpi 600 --grayscale --strict
 
 # 5. 单进程批量高速渲染
-.\画个图吧.exe --batch manifest.json --strict
+.\veriplot.exe --batch manifest.json --strict
 
 # 6. 打开桌面界面并监听磁盘文件自动热重载（0.7s）
-.\画个图吧.exe --open fig1.json
+.\veriplot.exe --open fig1.json
 ```
 
 ### MCP 配置示例（零端口 `stdio`）
@@ -67,14 +67,14 @@ VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提�
 {
   "mcpServers": {
     "veriplot": {
-      "command": "D:/path/to/画个图吧.exe",
+      "command": "D:/path/to/veriplot.exe",
       "args": ["--mcp"]
     }
   }
 }
 ```
 
-完整协议与字段文档见 [`docs/API.md`](docs/API.md)。
+完整协议与字段文档见 [`docs/API_CN.md`](docs/API_CN.md)（英文版：[`docs/API.md`](docs/API.md)）。
 
 ---
 

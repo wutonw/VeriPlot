@@ -9,7 +9,7 @@ import tempfile
 
 root = Path(__file__).resolve().parent
 kit = Path(sys.argv[1] if len(sys.argv)>1 else root.parents[2]/'agent_test_kit').resolve()
-exe = kit/'画个图吧.exe'
+exe = (kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
 out = Path(tempfile.mkdtemp(prefix='publication-', dir=root))
 print(out)
 results = dict(exeSHA256=hashlib.sha256(exe.read_bytes()).hexdigest(), tests=[], figures={})

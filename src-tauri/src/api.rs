@@ -13,19 +13,19 @@ pub const CLI_HELP: &str = "\
 VeriPlot 2.0 (画个图吧) - 面向 AI Agent 的轻量级确定性科研绘图与定量分析引擎
 
 用法:
-  画个图吧.exe                          启动桌面工作台
-  画个图吧.exe <file.json>              打开工程或 veriplot/v1（兼容 drawlogic/v1）JSON（支持热重载）
-  画个图吧.exe --open <file.json>       同上（AI 改写磁盘 JSON 后窗口自动刷新）
-  画个图吧.exe --render <spec.json|-> --out <plot.png|plot.svg|plot.pdf|plot.tif> [--report <metrics.json>] [--strict] [--width 1200] [--height 800] [--scale 2.5] [--width-mm 89 --dpi 600] [--grayscale]
-  画个图吧.exe --batch <manifest.json> [--strict]  单进程批量静默渲染多张图表（支持每项 report）
-  画个图吧.exe --validate <spec.json|-> [--strict] 纯 Rust 快速结构化校验（不启动界面）
-  画个图吧.exe --inspect <data.csv|data.xlsx> [--sheet <name|idx>] [--sample-rows 5] [--column-filter <kw>] [--offset 0] [--limit 16]  查看表格列名、类型、范围与样本行
-  画个图吧.exe --example <task>         输出最小可用示例（iv_fit/bode/ftir/waveform/histogram/bar/surface3d）
-  画个图吧.exe --schema [--mode 2d|stats|3d] [--feature fit|annotations|csv|camera|axes|export] [--out <schema.json>]
-  画个图吧.exe --mcp                    启动零端口 stdio MCP Server（暴露 10 个工具）
-  画个图吧.exe --doctor                  实测纯 Rust CPU 无头渲染、拟合与 PNG 导出，不保留文件
-  画个图吧.exe --version | -V
-  画个图吧.exe --help | -h
+  veriplot.exe                          启动桌面工作台
+  veriplot.exe <file.json>              打开工程或 veriplot/v1（兼容 drawlogic/v1）JSON（支持热重载）
+  veriplot.exe --open <file.json>       同上（AI 改写磁盘 JSON 后窗口自动刷新）
+  veriplot.exe --render <spec.json|-> --out <plot.png|plot.svg|plot.pdf|plot.tif> [--report <metrics.json>] [--strict] [--width 1200] [--height 800] [--scale 2.5] [--width-mm 89 --dpi 600] [--grayscale]
+  veriplot.exe --batch <manifest.json> [--strict]  单进程批量静默渲染多张图表（支持每项 report）
+  veriplot.exe --validate <spec.json|-> [--strict] 纯 Rust 快速结构化校验（不启动界面）
+  veriplot.exe --inspect <data.csv|data.xlsx> [--sheet <name|idx>] [--sample-rows 5] [--column-filter <kw>] [--offset 0] [--limit 16]  查看表格列名、类型、范围与样本行
+  veriplot.exe --example <task>         输出最小可用示例（iv_fit/bode/ftir/waveform/histogram/bar/surface3d）
+  veriplot.exe --schema [--mode 2d|stats|3d] [--feature fit|annotations|csv|camera|axes|export] [--out <schema.json>]
+  veriplot.exe --mcp                    启动零端口 stdio MCP Server（暴露 10 个工具）
+  veriplot.exe --doctor                  实测纯 Rust CPU 无头渲染、拟合与 PNG 导出，不保留文件
+  veriplot.exe --version | -V
+  veriplot.exe --help | -h
 ";
 
 pub const API_SCHEMA_JSON: &str = FULL_API_SCHEMA_JSON;

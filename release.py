@@ -13,7 +13,7 @@ from datetime import datetime
 ROOT = Path(__file__).resolve().parent
 KIT = ROOT / 'agent_test_kit'
 PORT = ROOT / 'release_portable'
-APP = '画个图吧.exe'
+APP = 'veriplot.exe'
 DLL = 'WebView2Loader.dll'
 TESTS = ROOT / 'tests' / 'review'
 
@@ -105,7 +105,7 @@ def verify_and_publish():
         json.loads(schema.read_text(encoding='utf8'))
         regression(stage)
         publish({PORT/APP:stage/APP, KIT/APP:stage/APP, KIT/DLL:stage/DLL,
-                 KIT/'API.md':ROOT/'docs/API.md', KIT/'schema.json':schema},stage)
+                 KIT/'API.md':ROOT/'docs/API.md', KIT/'API_CN.md':ROOT/'docs/API_CN.md', KIT/'schema.json':schema},stage)
         print('Verified SHA256:',sha(stage/APP))
 
 

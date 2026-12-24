@@ -3,7 +3,7 @@ from pathlib import Path
 import base64, hashlib, json, struct, subprocess, sys, tempfile, xml.etree.ElementTree as ET, zlib
 root=Path(__file__).resolve().parent
 kit=Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'agent_test_kit').resolve()
-exe=kit/'画个图吧.exe'
+exe=(kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
 out=Path(tempfile.mkdtemp(prefix='integration-',dir=root))
 print(out)
 def invoke(*args,data=None,fail=False):

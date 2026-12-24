@@ -17,4 +17,4 @@ npm run build
 cargo build --manifest-path src-tauri/Cargo.toml --release --locked
 ~~~
 
-源码构建产物在 `src-tauri/target/release/veriplot.exe`，运行脚本之前将要测的程序与 `WebView2Loader.dll` 放在独立测试包目录，并使用文件名 `画个图吧.exe`。默认测试包还需附带 `data` 文件夹。
+源码构建产物在 `src-tauri/target/release/veriplot.exe`，运行脚本之前将要测的程序与 `WebView2Loader.dll` 放在独立测试包目录，默认文件名 `veriplot.exe`（亦兼容 `画个图吧.exe`）。默认测试包还需附带 `data` 文件夹。

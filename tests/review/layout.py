@@ -11,7 +11,8 @@ import xml.etree.ElementTree as ET
 from PIL import Image, ImageChops
 
 root = Path(__file__).resolve().parents[2]
-exe = Path(sys.argv[1]) if len(sys.argv)>1 else root/'release_portable'/'画个图吧.exe'
+_default_dir = root/'release_portable'
+exe = Path(sys.argv[1]) if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')
 exe = exe.resolve(strict=True)
 out = Path(tempfile.mkdtemp(prefix='layout-',dir=Path(__file__).parent))
 print(out, flush=True)

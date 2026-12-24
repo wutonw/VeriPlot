@@ -8,7 +8,7 @@ kit = Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[
 data_dir = kit/'data'
 if not data_dir.is_dir():
     data_dir = Path(__file__).resolve().parents[3]/'agent_test_kit'/'data'
-exe = kit/'画个图吧.exe'
+exe = (kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
 out = Path(tempfile.mkdtemp(prefix='run-',dir=Path(__file__).resolve().parent))
 results = dict(exe=str(exe),sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),tests=[])
 def save(name,obj):

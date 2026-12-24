@@ -2,7 +2,8 @@ import os,sys,json,hashlib,subprocess,tempfile
 from pathlib import Path
 from PIL import Image
 base=Path(__file__).resolve().parent
-exe=(Path(sys.argv[1]) if len(sys.argv)>1 else base.parents[1]/'release_portable'/'画个图吧.exe').resolve(strict=True)
+_default_dir=base.parents[1]/'release_portable'
+exe=(Path(sys.argv[1]) if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')).resolve(strict=True)
 out=Path(tempfile.mkdtemp(prefix='agent-'))
 os.chdir(out)
 tests=[]
