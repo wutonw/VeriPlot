@@ -1,10 +1,24 @@
 # VeriPlot（画个图吧）
 
+[![CI](https://github.com/wutonw/VeriPlot/actions/workflows/ci.yml/badge.svg)](https://github.com/wutonw/VeriPlot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/wutonw/VeriPlot)](https://github.com/wutonw/VeriPlot/releases)
+
 [English](README.md) | [简体中文](README_CN.md)
 
 **Deterministic, zero-dependency scientific plotting & quantitative analysis engine for AI agents and researchers.**
 
 VeriPlot is a lightweight (~8.8 MB) local-first desktop app, CLI, and zero-port stdio MCP server written in **Rust + Tauri 2**. Its headless rendering pipeline (`2D`, `stats`, `3D`/`heatmap`) runs **100% pure Rust on CPU** with **no Python, no Node, no network ports, and no WebView2 dependency**.
+
+---
+
+## Gallery
+
+> Rendered directly by `veriplot.exe` (pure Rust CPU pipeline, zero WebView2).
+
+![VeriPlot Showcase Gallery](docs/assets/showcase_gallery.png)
+
+![VeriPlot Desktop Workbench](docs/assets/workbench_gui.png)
 
 ---
 

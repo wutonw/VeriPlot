@@ -1,10 +1,24 @@
 # VeriPlot（画个图吧）
 
+[![CI](https://github.com/wutonw/VeriPlot/actions/workflows/ci.yml/badge.svg)](https://github.com/wutonw/VeriPlot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/wutonw/VeriPlot)](https://github.com/wutonw/VeriPlot/releases)
+
 [English](README.md) | [简体中文](README_CN.md)
 
 **面向 AI Agent 与科研工作流的轻量级、零依赖、确定性科研绘图与定量分析引擎。**
 
 VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提供极简桌面工作台、命令行 CLI 与零端口 stdio MCP Server。**所有无头出图路径（2D 实验图 / 统计图 / 3D 曲面与热力场）均已 100% 纯 Rust CPU 渲染**，无需 Python、无需 Node、无需联网、无常驻端口，也不启动 WebView2。
+
+---
+
+## 效果预览
+
+> 以下四联图均由 `veriplot.exe` 纯 Rust CPU 无头管线直接渲染（零 WebView2）。
+
+![VeriPlot 科研出图展示](docs/assets/showcase_gallery.png)
+
+![VeriPlot 桌面工作台](docs/assets/workbench_gui.png)
 
 ---
 
