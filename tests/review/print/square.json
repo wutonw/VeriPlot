@@ -5,7 +5,7 @@
     "legendPos": "top-left",
     "series": [
       {
-        "csv": "../../../../agent_test_kit/data/iv_sensor.csv",
+        "csv": "../data/iv_sensor.csv",
         "errCol": "err_V",
         "fit": "linear",
         "name": "Measured",

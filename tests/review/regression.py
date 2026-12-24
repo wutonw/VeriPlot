@@ -5,7 +5,9 @@ Exit 1 means at least one regression check failed. See results.json for details.
 from pathlib import Path
 import hashlib, json, math, statistics, subprocess, sys, tempfile
 kit = Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'agent_test_kit').resolve()
-data_dir = kit/'data'
+data_dir = Path(__file__).resolve().parent/'data'
+if not data_dir.is_dir():
+    data_dir = kit/'data'
 if not data_dir.is_dir():
     data_dir = Path(__file__).resolve().parents[3]/'agent_test_kit'/'data'
 exe = (kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')

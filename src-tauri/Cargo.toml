@@ -1,6 +1,6 @@
 [package]
 name = "veriplot"
-version = "2.0.1"
+version = "2.0.2"
 description = "VeriPlot (画个图吧) — Deterministic, zero-dependency scientific plotting & quantitative analysis engine for AI agents and researchers"
 authors = ["wutonw"]
 edition = "2021"

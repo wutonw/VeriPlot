@@ -33,4 +33,20 @@ jobs:
 
       - name: Run Rust unit tests
         working-directory: src-tauri
-        run: cargo test --lib --locked
+        shell: pwsh
+        run: |
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/user --remap-path-prefix=$env:CARGO_HOME=/cargo --remap-path-prefix=$env:RUSTUP_HOME=/rustup --remap-path-prefix=$env:GITHUB_WORKSPACE=/veriplot"
+          cargo test --lib --locked
+
+      - name: CLI end-to-end smoke check
+        working-directory: src-tauri
+        shell: pwsh
+        run: |
+          $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = "C:\__no_such_webview2__"
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/user --remap-path-prefix=$env:CARGO_HOME=/cargo --remap-path-prefix=$env:RUSTUP_HOME=/rustup --remap-path-prefix=$env:GITHUB_WORKSPACE=/veriplot"
+          cargo run --quiet --locked -- --doctor --strict
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo run --quiet --locked -- --inspect ../tests/review/data/iv_sensor.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo run --quiet --locked -- --validate ../tests/review/print/standard.json --strict
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

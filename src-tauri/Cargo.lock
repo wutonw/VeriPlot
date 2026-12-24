@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "veriplot"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",

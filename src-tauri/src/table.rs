@@ -25,9 +25,10 @@ fn missing(s: &str) -> bool {
 // and may contain literal tabs, semicolons, commas and comment markers.
 fn prepare(text: &str) -> Result<(String, Option<u8>, usize), String> {
     let mut buffer = String::with_capacity(text.len());
-    let (mut quoted, mut first, mut skipped) = (false, true, 0);
-    let mut counts = [0usize; 3];
-    let delimiters = [b'\t', b';', b','];
+    let (mut quoted, mut skipped) = (false, 0);
+    const DELIMS: [u8; 3] = [b'\t', b',', b';'];
+    let mut row_counts: Vec<[usize; 3]> = Vec::new();
+    let mut cur_counts = [0usize; 3];
     for line in text.trim_start_matches('\u{feff}').lines() {
         if !quoted {
             let trimmed = line.trim_start();
@@ -42,19 +43,34 @@ fn prepare(text: &str) -> Result<(String, Option<u8>, usize), String> {
         for ch in line.bytes() {
             if ch == b'"' {
                 quoted = !quoted;
-            } else if first && !quoted {
-                if let Some(i) = delimiters.iter().position(|&d| d == ch) {
-                    counts[i] += 1;
+            } else if !quoted && row_counts.len() < 20 {
+                if let Some(i) = DELIMS.iter().position(|&d| d == ch) {
+                    cur_counts[i] += 1;
                 }
             }
         }
-        first &= quoted;
+        if !quoted && row_counts.len() < 20 {
+            row_counts.push(cur_counts);
+            cur_counts = [0usize; 3];
+        }
         buffer.push_str(line);
         buffer.push('\n');
     }
     if quoted { return Err("CSV 存在未闭合的双引号".into()); }
     if buffer.is_empty() { return Err("CSV 没有有效记录".into()); }
-    let delimiter = counts.iter().position(|&n| n > 0).map(|i| delimiters[i]);
+    let delimiter = row_counts.first().and_then(|first| {
+        let rest = &row_counts[1..];
+        (0..DELIMS.len())
+            .filter(|&i| first[i] > 0)
+            .max_by_key(|&i| {
+                let exact_matches = rest.iter().filter(|r| r[i] == first[i]).count();
+                let consistent = rest.is_empty() || exact_matches == rest.len();
+                let nonzero_rest = rest.iter().filter(|r| r[i] > 0).count();
+                let total_count: usize = row_counts.iter().map(|r| r[i]).sum();
+                (consistent, exact_matches, nonzero_rest, total_count, first[i], 3 - i)
+            })
+            .map(|i| DELIMS[i])
+    });
     Ok((buffer, delimiter, skipped))
 }
 
@@ -335,5 +351,19 @@ mod tests {
         assert!(read("x,y\n1,\"2",0).is_err());
         assert!(read("x,y\n1,2,3",0).is_err());
         assert_eq!(read("1   2\n3   4",0).unwrap().parsed.columns[1], [2.,4.]);
+    }
+
+    #[test]
+    fn selects_consistent_delimiter_when_header_contains_semicolon() {
+        let t = read("x,y,note;units\n1,2,a\n3,4,b", 2).unwrap();
+        assert_eq!(t.delimiter, ",");
+        assert_eq!(t.parsed.headers, vec!["x", "y", "note;units"]);
+        assert_eq!(t.parsed.columns[0], vec![1.0, 3.0]);
+        assert_eq!(t.parsed.columns[1], vec![2.0, 4.0]);
+
+        let s = read("a;b;c\n1;2;3\n4;5;6", 2).unwrap();
+        assert_eq!(s.delimiter, ";");
+        assert_eq!(s.parsed.headers, vec!["a", "b", "c"]);
+        assert_eq!(s.parsed.columns[2], vec![3.0, 6.0]);
     }
 }

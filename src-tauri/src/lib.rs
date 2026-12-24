@@ -435,7 +435,7 @@ pub fn run() {
                 return;
             }
             CliAction::ShowVersion => {
-                println!("VeriPlot 2.0.1 (画个图吧, veriplot/v1)");
+                println!("VeriPlot 2.0.2 (画个图吧, veriplot/v1)");
                 return;
             }
             CliAction::RunMcp => {
