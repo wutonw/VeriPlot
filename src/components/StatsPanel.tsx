@@ -23,8 +23,8 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
   onSaveCustomColor,
   onRemoveCustomColor,
 }) => {
-  const { t } = useI18n();
-  const hist = useMemo(() => (state.kind === 'histogram' ? computeHistogram(state) : null), [state]);
+  const { locale, t } = useI18n();
+  const hist = useMemo(() => (state.kind === 'histogram' ? computeHistogram(state, locale) : null), [state, locale]);
 
   const updateBarSeries = (id: string, patch: Partial<BarGroupSeries>) => {
     onChange({

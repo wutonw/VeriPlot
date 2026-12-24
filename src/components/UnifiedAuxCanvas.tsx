@@ -20,6 +20,7 @@ interface UnifiedAuxCanvasProps {
   showGrid: boolean;
   boxFrame: boolean;
   showLegend: boolean;
+  locale?: 'zh' | 'en';
 }
 
 /**
@@ -44,6 +45,7 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
   showGrid,
   boxFrame,
   showLegend,
+  locale = 'zh',
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -111,6 +113,7 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
         showGrid,
         boxFrame,
         showLegend,
+        locale,
       });
     } else {
       drawField3DCanvas(ctx, width, height, field3dState, {
@@ -121,10 +124,11 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
         boxFrame,
         interacting,
         pixelRatio: dpr,
+        locale,
       });
     }
     ctx.restore();
-  }, [mode, statsState, field3dState, uiTheme, exportStyle, fontScale, showGrid, boxFrame, showLegend, size, interacting]);
+  }, [mode, statsState, field3dState, uiTheme, exportStyle, fontScale, showGrid, boxFrame, showLegend, size, interacting, locale]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (mode !== '3d') return;

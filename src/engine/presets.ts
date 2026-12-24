@@ -604,3 +604,71 @@ export function getField3DPresets(locale: 'zh' | 'en') {
     return p;
   });
 }
+
+const BUILTIN_STRING_PAIRS: Array<[string, string]> = [
+  ['数据 1', 'Data 1'],
+  ['曲线 1', 'Curve 1'],
+  ['二阶有源低通滤波器 Bode 频响', '2nd-Order Active Low-Pass Filter Bode Plot'],
+  ['频率 $f$ (Hz)', 'Frequency $f$ (Hz)'],
+  ['幅频增益 $|H|$ (dB)', 'Gain $|H|$ (dB)'],
+  ['相位 $\\varphi$ (°)', 'Phase $\\varphi$ (°)'],
+  ['增益 $|H|$ (dB)', 'Gain $|H|$ (dB)'],
+  ['同步采样时序与 ADC 量化输出', 'Synchronous Sampling Timing & ADC Output'],
+  ['时间 $t$ (ns)', 'Time $t$ (ns)'],
+  ['归一化电平 / 通道偏移', 'Normalized Level / Channel Offset'],
+  ['聚合物改性前后 FTIR 光谱对比', 'FTIR Spectra Before and After Modification'],
+  ['波数 $\\tilde{\\nu}$ (cm$^{-1}$)', 'Wavenumber $\\tilde{\\nu}$ (cm$^{-1}$)'],
+  ['透过率 $T$ (a.u.)', 'Transmittance $T$ (a.u.)'],
+  ['改性后样品', 'Modified Sample'],
+  ['原始基体', 'Pristine Matrix'],
+  ['多工艺条件性能对比', 'Multi-Corner Process Yield Comparison'],
+  ['工艺条件', 'Process Corner'],
+  ['良率 (%)', 'Yield (%)'],
+  ['蒙特卡洛延迟分布 ($N = 30$)', 'Monte Carlo Path Delay Distribution ($N = 30$)'],
+  ['关键路径延迟 (ps)', 'Critical Path Delay (ps)'],
+  ['频数', 'Count'],
+  ['双极势场分布 ($\\varphi(x, y)$)', 'Dipole Scalar Potential ($\\varphi(x, y)$)'],
+  ['二维高斯模态能量分布', '2D Gaussian Mode Intensity'],
+  ['相对强度', 'Relative Intensity'],
+];
+
+export function translateBuiltinText(text: string, toLocale: 'zh' | 'en'): string {
+  for (const [zh, en] of BUILTIN_STRING_PAIRS) {
+    if (toLocale === 'en' && text === zh) return en;
+    if (toLocale === 'zh' && text === en) return zh;
+  }
+  return text;
+}
+
+export function translateBuiltinTemplateState(
+  toLocale: 'zh' | 'en',
+  config: PlotConfig,
+  curves: CurveSeries[],
+  statsState: StatsState,
+  field3dState: Field3DState
+): { config: PlotConfig; curves: CurveSeries[]; statsState: StatsState; field3dState: Field3DState } {
+  const tr = (s: string) => translateBuiltinText(s, toLocale);
+  return {
+    config: {
+      ...config,
+      title: tr(config.title),
+      xLabel: tr(config.xLabel),
+      yLabel: tr(config.yLabel),
+      y2Label: config.y2Label ? tr(config.y2Label) : config.y2Label,
+    },
+    curves: curves.map((c) => ({ ...c, name: tr(c.name) })),
+    statsState: {
+      ...statsState,
+      title: tr(statsState.title),
+      xLabel: tr(statsState.xLabel),
+      yLabel: tr(statsState.yLabel),
+    },
+    field3dState: {
+      ...field3dState,
+      title: tr(field3dState.title),
+      xLabel: tr(field3dState.xLabel),
+      yLabel: tr(field3dState.yLabel),
+      zLabel: tr(field3dState.zLabel),
+    },
+  };
+}

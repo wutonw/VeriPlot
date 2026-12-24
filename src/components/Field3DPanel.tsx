@@ -33,8 +33,8 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 }) => {
   const { locale, t } = useI18n();
   const evalCheck = useMemo(
-    () => (state.kind !== 'scatter3' ? evaluateSurfaceGrid(state, false, false) : null),
-    [state]
+    () => (state.kind !== 'scatter3' ? evaluateSurfaceGrid(state, false, false, locale) : null),
+    [state, locale]
   );
 
   const latexPreview = useMemo(() => expressionToLatex(state.exprZ, 'z'), [state.exprZ]);

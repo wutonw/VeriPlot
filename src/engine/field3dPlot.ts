@@ -29,6 +29,7 @@ export interface Field3DRenderOpts {
   interacting?: boolean;
   /** 设备像素比或导出倍增比例，确保 WebGL 离屏曲面 1:1 清晰无糊感 */
   pixelRatio?: number;
+  locale?: 'zh' | 'en';
 }
 
 interface Vec3 {
@@ -104,12 +105,13 @@ let cachedGridResult: SurfaceGridData | null = null;
 export function evaluateSurfaceGrid(
   state: Field3DState,
   interacting = false,
-  isExport = false
+  isExport = false,
+  locale: 'zh' | 'en' = 'zh'
 ): SurfaceGridData {
   const dom = resolveField3DDomain(state);
   const { xMin, xMax, yMin, yMax, isInfinite } = dom;
   const n = computeAdaptiveGridN(state.gridN || 112, interacting, isExport);
-  const key = `${state.exprZ}|${xMin}|${xMax}|${yMin}|${yMax}|${n}`;
+  const key = `${state.exprZ}|${xMin}|${xMax}|${yMin}|${yMax}|${n}|${locale}`;
   if (key === cachedGridKey && cachedGridResult) {
     return cachedGridResult;
   }
@@ -130,11 +132,17 @@ export function evaluateSurfaceGrid(
     error: null,
   };
   if (xMin >= xMax || yMin >= yMax) {
-    return { ...empty, error: 'X 或 Y 范围无效：最小值必须小于最大值' };
+    return {
+      ...empty,
+      error: locale === 'en' ? 'Invalid X/Y range: min must be less than max' : 'X 或 Y 范围无效：最小值必须小于最大值',
+    };
   }
   const compiled = compileExpression(state.exprZ);
   if (compiled.error || !compiled.fn) {
-    return { ...empty, error: compiled.error ?? '请输入 z = f(x, y) 表达式' };
+    return {
+      ...empty,
+      error: compiled.error ?? (locale === 'en' ? 'Enter a z = f(x, y) expression' : '请输入 z = f(x, y) 表达式'),
+    };
   }
   const fn = compiled.fn;
   const xs = Array.from({ length: n }, (_, i) => xMin + ((xMax - xMin) * i) / (n - 1));
@@ -158,7 +166,10 @@ export function evaluateSurfaceGrid(
     zs.push(row);
   }
   if (!Number.isFinite(zMin) || !Number.isFinite(zMax)) {
-    return { ...empty, error: '该定义域内函数无有效实数值' };
+    return {
+      ...empty,
+      error: locale === 'en' ? 'No finite real values in this domain' : '该定义域内函数无有效实数值',
+    };
   }
   if (zMax - zMin < 1e-9) {
     zMin -= 0.5;
@@ -1007,13 +1018,13 @@ function drawSurface3DCanvas(
   fonts: ReturnType<typeof computePlotFonts>,
   opts: Field3DRenderOpts
 ) {
-  const grid = evaluateSurfaceGrid(state, Boolean(opts.interacting), false);
+  const grid = evaluateSurfaceGrid(state, Boolean(opts.interacting), false, opts.locale ?? 'zh');
   if (grid.error || grid.n < 2) {
     ctx.fillStyle = colors.textMuted;
     ctx.font = `400 15px ${UI_SANS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(grid.error ?? '无法计算三维曲面', width / 2, height / 2);
+    ctx.fillText(grid.error ?? (opts.locale === 'en' ? 'Cannot evaluate 3D surface' : '无法计算三维曲面'), width / 2, height / 2);
     return;
   }
 
@@ -1087,7 +1098,11 @@ function drawScatter3Canvas(
     ctx.font = `400 15px ${UI_SANS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('请输入三组等长的 X、Y、Z 空间数据', width / 2, height / 2);
+    ctx.fillText(
+      opts.locale === 'en' ? 'Enter equal-length X, Y, Z coordinate arrays' : '请输入三组等长的 X、Y、Z 空间数据',
+      width / 2,
+      height / 2
+    );
     return;
   }
 
@@ -1173,13 +1188,13 @@ function drawHeatmapCanvas(
   fonts: ReturnType<typeof computePlotFonts>,
   opts: Field3DRenderOpts
 ) {
-  const grid = evaluateSurfaceGrid(state, Boolean(opts.interacting), false);
+  const grid = evaluateSurfaceGrid(state, Boolean(opts.interacting), false, opts.locale ?? 'zh');
   if (grid.error || grid.n < 2) {
     ctx.fillStyle = colors.textMuted;
     ctx.font = `400 15px ${UI_SANS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(grid.error ?? '无法计算二维场图', width / 2, height / 2);
+    ctx.fillText(grid.error ?? (opts.locale === 'en' ? 'Cannot evaluate 2D heatmap' : '无法计算二维场图'), width / 2, height / 2);
     return;
   }
 

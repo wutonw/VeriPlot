@@ -32,7 +32,7 @@ export interface HistogramComputation {
   error: string | null;
 }
 
-export function computeHistogram(state: StatsState): HistogramComputation {
+export function computeHistogram(state: StatsState, locale: 'zh' | 'en' = 'zh'): HistogramComputation {
   const parsed = parseSeriesWithConstants(state.histDataText);
   const empty: HistogramComputation = {
     values: [],
@@ -48,7 +48,10 @@ export function computeHistogram(state: StatsState): HistogramComputation {
     error: parsed.error,
   };
   if (parsed.error || parsed.values.length < 2) {
-    return { ...empty, error: parsed.error ?? '请至少输入 2 个测量数据' };
+    return {
+      ...empty,
+      error: parsed.error ?? (locale === 'en' ? 'Enter at least 2 measurements' : '请至少输入 2 个测量数据'),
+    };
   }
   const vals = parsed.values;
   const n = vals.length;
@@ -149,6 +152,7 @@ export interface StatsRenderOpts {
   showGrid: boolean;
   boxFrame: boolean;
   showLegend: boolean;
+  locale?: 'zh' | 'en';
 }
 
 /** 在 Canvas2D 上绘制柱状图 / 直方图+高斯拟合 / 饼图环形图 */
@@ -185,7 +189,7 @@ export function drawStatsCanvas(
   }
 
   if (state.kind === 'pie') {
-    drawPieCanvas(ctx, width, height, main, state, colors, fonts);
+    drawPieCanvas(ctx, width, height, main, state, colors, fonts, opts.locale ?? 'zh');
   } else if (state.kind === 'histogram') {
     drawHistogramCanvas(ctx, main, state, colors, fonts, opts);
   } else {
@@ -207,7 +211,11 @@ function drawBarCanvas(
     ctx.font = `400 ${Math.round(14 * fonts.scale)}px ${UI_SANS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('请添加至少一组柱状数据', main.left + main.width / 2, main.top + main.height / 2);
+    ctx.fillText(
+      opts.locale === 'en' ? 'Add at least one bar series' : '请添加至少一组柱状数据',
+      main.left + main.width / 2,
+      main.top + main.height / 2
+    );
     return;
   }
   const seriesParsed = state.barSeries.map((s) => ({
@@ -216,7 +224,7 @@ function drawBarCanvas(
     errs: parseSeriesWithConstants(s.errText).values,
   }));
   const count = Math.max(cats.length, ...seriesParsed.map((s) => s.vals.length), 1);
-  const labels = Array.from({ length: count }, (_, i) => cats[i] ?? `组 ${i + 1}`);
+  const labels = Array.from({ length: count }, (_, i) => cats[i] ?? (opts.locale === 'en' ? `Group ${i + 1}` : `组 ${i + 1}`));
 
   let yMin = 0;
   let yMax = 0;
@@ -406,7 +414,7 @@ function drawHistogramCanvas(
   fonts: ReturnType<typeof computeLayoutMetrics>['fonts'],
   opts: StatsRenderOpts
 ) {
-  const hist = computeHistogram(state);
+  const hist = computeHistogram(state, opts.locale ?? 'zh');
   ctx.fillStyle = colors.plotBg;
   ctx.fillRect(main.left, main.top, main.width, main.height);
 
@@ -415,7 +423,11 @@ function drawHistogramCanvas(
     ctx.font = `400 15px ${UI_SANS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(hist.error ?? '请输入测量数据以生成分布直方图', main.left + main.width / 2, main.top + main.height / 2);
+    ctx.fillText(
+      hist.error ?? (opts.locale === 'en' ? 'Enter measurements to generate histogram' : '请输入测量数据以生成分布直方图'),
+      main.left + main.width / 2,
+      main.top + main.height / 2
+    );
     return;
   }
 
@@ -581,7 +593,8 @@ function drawPieCanvas(
   main: { left: number; top: number; width: number; height: number; right: number; bottom: number },
   state: StatsState,
   colors: ReturnType<typeof resolvePlotColors>,
-  fonts: ReturnType<typeof computeLayoutMetrics>['fonts']
+  fonts: ReturnType<typeof computeLayoutMetrics>['fonts'],
+  locale: 'zh' | 'en' = 'zh'
 ) {
   const vals = parseSeriesWithConstants(state.pieValuesText).values.map((v) => Math.max(0, v));
   const cats = parseCategories(state.categoriesText);
@@ -591,7 +604,7 @@ function drawPieCanvas(
     ctx.font = `400 15px ${UI_SANS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('请输入正数值列表以绘制饼图', width / 2, height / 2);
+    ctx.fillText(locale === 'en' ? 'Enter positive values to draw pie chart' : '请输入正数值列表以绘制饼图', width / 2, height / 2);
     return;
   }
 
@@ -641,7 +654,7 @@ function drawPieCanvas(
     ctx.lineTo(p3x, p2y);
     ctx.stroke();
 
-    const name = cats[idx] ?? `类别 ${idx + 1}`;
+    const name = cats[idx] ?? (locale === 'en' ? `Item ${idx + 1}` : `类别 ${idx + 1}`);
     const labelText = state.pieShowPercent ? `${name} (${(frac * 100).toFixed(1)}%)` : `${name} (${fmtSci(v, 3)})`;
     ctx.fillStyle = colors.textPrimary;
     ctx.font = `500 ${fonts.legend}px ${UI_SANS_FONT}`;
@@ -657,7 +670,7 @@ function drawPieCanvas(
     ctx.font = `500 ${fonts.tick}px ${SERIF_TICK_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`总计 ${fmtSci(total, 4)}`, cx, cy);
+    ctx.fillText(`${locale === 'en' ? 'Total' : '总计'} ${fmtSci(total, 4)}`, cx, cy);
   }
 }
 
@@ -731,7 +744,7 @@ export function buildStatsSvg(
         const isRight = cosA >= 0;
         const p3x = p2x + (isRight ? 24 : -24);
         parts.push(`<polyline points="${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)} ${p3x.toFixed(1)},${p2y.toFixed(1)}" fill="none" stroke="${color}" stroke-width="1.5"/>`);
-        const name = cats[idx] ?? `类别 ${idx + 1}`;
+        const name = cats[idx] ?? (opts.locale === 'en' ? `Item ${idx + 1}` : `类别 ${idx + 1}`);
         const lbl = state.pieShowPercent ? `${name} (${(frac * 100).toFixed(1)}%)` : `${name} (${fmtSci(v, 3)})`;
         parts.push(
           `<text x="${(p3x + (isRight ? 8 : -8)).toFixed(1)}" y="${(p2y + fonts.legend * 0.34).toFixed(1)}" text-anchor="${isRight ? 'start' : 'end'}" fill="${colors.textPrimary}" font-size="${fonts.legend}" font-weight="500">${escXml(lbl)}</text>`
@@ -740,12 +753,12 @@ export function buildStatsSvg(
       });
       if (state.pieDonut) {
         parts.push(
-          `<text x="${cx}" y="${cy + fonts.tick * 0.34}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">总计 ${escXml(fmtSci(total, 4))}</text>`
+          `<text x="${cx}" y="${cy + fonts.tick * 0.34}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${opts.locale === 'en' ? 'Total' : '总计'} ${escXml(fmtSci(total, 4))}</text>`
         );
       }
     }
   } else if (state.kind === 'histogram') {
-    const hist = computeHistogram(state);
+    const hist = computeHistogram(state, opts.locale ?? 'zh');
     parts.push(`<rect x="${main.left}" y="${main.top}" width="${main.width}" height="${main.height}" fill="${colors.plotBg}"/>`);
     if (!hist.error && hist.bins.length > 0) {
       const x0 = hist.gaussX.length ? Math.min(hist.min, hist.gaussX[0]) : hist.min;
@@ -819,7 +832,7 @@ export function buildStatsSvg(
     // 柱状图 SVG
     const cats = parseCategories(state.categoriesText);
     if (state.barSeries.length === 0) {
-      parts.push(`<text x="${(main.left + main.width / 2).toFixed(1)}" y="${(main.top + main.height / 2).toFixed(1)}" text-anchor="middle" fill="${colors.textMuted}" font-size="${Math.round(14 * fonts.scale)}">请添加至少一组柱状数据</text>`);
+      parts.push(`<text x="${(main.left + main.width / 2).toFixed(1)}" y="${(main.top + main.height / 2).toFixed(1)}" text-anchor="middle" fill="${colors.textMuted}" font-size="${Math.round(14 * fonts.scale)}">${opts.locale === 'en' ? 'Add at least one bar series' : '请添加至少一组柱状数据'}</text>`);
       parts.push(`</svg>`);
       return parts.join('\n');
     }
@@ -829,7 +842,7 @@ export function buildStatsSvg(
       errs: parseSeriesWithConstants(s.errText).values,
     }));
     const count = Math.max(cats.length, ...seriesParsed.map((s) => s.vals.length), 1);
-    const labels = Array.from({ length: count }, (_, i) => cats[i] ?? `组 ${i + 1}`);
+    const labels = Array.from({ length: count }, (_, i) => cats[i] ?? (opts.locale === 'en' ? `Group ${i + 1}` : `组 ${i + 1}`));
     let yMin = 0;
     let yMax = 0;
     for (const s of seriesParsed) {

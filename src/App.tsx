@@ -37,6 +37,7 @@ import {
   getStatsPresets,
   pickNextSeriesIdentity,
   SERIES_PALETTE,
+  translateBuiltinTemplateState,
 } from './engine/presets';
 import {
   blobToBase64,
@@ -178,14 +179,17 @@ export const App: React.FC = () => {
   const { locale, needsInitialPick, toggleLocale, confirmInitialLocale, t } = useI18n();
   const [langDraft, setLangDraft] = useState<Locale>(locale);
   const syncDefaultCurveName = (nextLoc: Locale) => {
+    setConfig((prev) =>
+      translateBuiltinTemplateState(nextLoc, prev, curves, statsState, field3dState).config
+    );
     setCurves((prev) =>
-      prev.length === 1 && !prev[0].xText.trim() && !prev[0].yText.trim()
-        ? prev[0].name === '数据 1' && nextLoc === 'en'
-          ? [{ ...prev[0], name: 'Data 1' }]
-          : prev[0].name === 'Data 1' && nextLoc === 'zh'
-            ? [{ ...prev[0], name: '数据 1' }]
-            : prev
-        : prev
+      translateBuiltinTemplateState(nextLoc, config, prev, statsState, field3dState).curves
+    );
+    setStatsState((prev) =>
+      translateBuiltinTemplateState(nextLoc, config, curves, prev, field3dState).statsState
+    );
+    setField3dState((prev) =>
+      translateBuiltinTemplateState(nextLoc, config, curves, statsState, prev).field3dState
     );
   };
   const handleToggleLocale = () => {
@@ -1065,6 +1069,7 @@ export const App: React.FC = () => {
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           showLegend: config.showLegend,
+          locale,
         },
         w,
         h
@@ -1080,6 +1085,7 @@ export const App: React.FC = () => {
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           pixelRatio,
+          locale,
         },
         w,
         h
@@ -1099,6 +1105,7 @@ export const App: React.FC = () => {
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           showLegend: config.showLegend,
+          locale,
         });
       } else if (appMode === '3d') {
         drawField3DCanvas(ctx, cw, ch, field3dState, {
@@ -1109,9 +1116,10 @@ export const App: React.FC = () => {
           boxFrame: config.boxFrame,
           interacting: false,
           pixelRatio: scale,
+          locale,
         });
       } else {
-        renderPlot2DToCanvas(ctx, cw, ch, entries, config, activeViewport, theme);
+        renderPlot2DToCanvas(ctx, cw, ch, entries, config, activeViewport, theme, undefined, null, [], locale);
       }
     });
   };
@@ -2235,6 +2243,7 @@ export const App: React.FC = () => {
                 showGrid={config.showGrid}
                 boxFrame={config.boxFrame}
                 showLegend={config.showLegend}
+                locale={locale}
               />
             )}
           </div>
