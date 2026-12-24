@@ -1,0 +1,25 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "2d",
+  "plot2d": {
+    "legendPos": "top-left",
+    "series": [
+      {
+        "csv": "../../../../agent_test_kit/data/iv_sensor.csv",
+        "errCol": "err_V",
+        "fit": "linear",
+        "name": "Measured",
+        "xCol": "I_mA",
+        "yCol": "U_V",
+        "color": "#0072B2",
+        "lineWidth": 2
+      }
+    ],
+    "showResiduals": true,
+    "xLabel": "Current $I$ (mA)",
+    "yLabel": "Voltage $U$ (V)"
+  },
+  "style": "paper",
+  "title": "",
+  "exportPreset": "ieee-single"
+}

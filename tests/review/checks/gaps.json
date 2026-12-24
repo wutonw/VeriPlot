@@ -1,0 +1,14 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "2d",
+  "plot2d": {
+    "series": [
+      {
+        "csv": "gaps.csv",
+        "xCol": 0,
+        "yCol": 1,
+        "fit": "linear"
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "3d",
+  "title": "Interference intensity",
+  "style": "paper",
+  "field3d": {
+    "kind": "heatmap",
+    "xRange": [
+      -4,
+      4
+    ],
+    "yRange": [
+      -3,
+      3
+    ],
+    "expr": "exp(-0.18*(x^2+y^2))*(cos(3*x+y)^2)",
+    "xLabel": "x (mm)",
+    "yLabel": "y (mm)",
+    "zLabel": "Intensity",
+    "gridN": 160,
+    "colormap": "viridis",
+    "showContours": true
+  }
+}

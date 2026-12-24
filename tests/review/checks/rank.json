@@ -1,0 +1,28 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "2d",
+  "plot2d": {
+    "series": [
+      {
+        "x": [
+          1,
+          2,
+          2,
+          1,
+          2,
+          1
+        ],
+        "y": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "fit": "poly",
+        "degree": 3
+      }
+    ]
+  }
+}

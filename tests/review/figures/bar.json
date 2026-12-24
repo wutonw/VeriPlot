@@ -1,0 +1,66 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "stats",
+  "title": "Change from baseline",
+  "stats": {
+    "kind": "bar",
+    "categories": [
+      "24 h",
+      "48 h",
+      "72 h",
+      "96 h"
+    ],
+    "showValues": true,
+    "yLabel": "Relative change (%)",
+    "series": [
+      {
+        "name": "Control",
+        "values": [
+          -2,
+          3,
+          1,
+          -1
+        ],
+        "err": [
+          2,
+          3,
+          2,
+          4
+        ],
+        "color": "#0072B2"
+      },
+      {
+        "name": "Low dose",
+        "values": [
+          3,
+          7,
+          9,
+          10
+        ],
+        "err": [
+          2,
+          3,
+          2,
+          4
+        ],
+        "color": "#D55E00"
+      },
+      {
+        "name": "High dose",
+        "values": [
+          -6,
+          -11,
+          -15,
+          -18
+        ],
+        "err": [
+          2,
+          3,
+          2,
+          4
+        ],
+        "color": "#009E73"
+      }
+    ]
+  }
+}

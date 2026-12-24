@@ -1,0 +1,26 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "2d",
+  "plot2d": {
+    "series": [
+      {
+        "name": "A control sample with an extremely long specimen identifier exceeding the plot area at final size",
+        "x": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "y": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    ],
+    "xLabel": "Normalized fluorescence intensity (arbitrary units) measured at a calibrated detector position 48 hours after exposure",
+    "yLabel": "Signal (a.u.)"
+  },
+  "title": "Influence of processing conditions on the measured response of specimen 1 and specimen 2"
+}

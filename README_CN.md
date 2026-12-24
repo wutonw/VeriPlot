@@ -1,0 +1,111 @@
+# VeriPlot（画个图吧）
+
+[English](README.md) | [简体中文](README_CN.md)
+
+**面向 AI Agent 与科研工作流的轻量级、零依赖、确定性科研绘图与定量分析引擎。**
+
+VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提供极简桌面工作台、命令行 CLI 与零端口 stdio MCP Server。**所有无头出图路径（2D 实验图 / 统计图 / 3D 曲面与热力场）均已 100% 纯 Rust CPU 渲染**，无需 Python、无需 Node、无需联网、无常驻端口，也不启动 WebView2。
+
+---
+
+## 核心优势
+
+1. **零依赖单文件**：Windows 下直接分发单个约 8.8 MB 的 EXE，告别 Conda 环境、matplotlib 依赖冲突与后台服务端口。
+2. **字节级确定性**：同一份声明式 JSON 输入，每次输出完全一致的 PNG / LZW TIFF / SVG / 矢量 PDF，天然支持像素级自动回归。
+3. **科学元数据契约**：每次渲染同步输出机读 JSON 报告：
+   - `rawPoints`、`renderedPoints`、`analysisPoints` 与 `analysisSource`（**降采样仅加速渲染，绝不静默篡改拟合结果**）
+   - 双精度完整拟合参数（`stdError`、`ci95`、`dof`、`R²`、`RMSE`、`method`，WLS 额外输出 `chi2` / `reducedChi2`）
+   - 数据卫生统计（`sourceRows`、`validRows`、`missingRows`、`invalidRows`）
+   - 病态横坐标风险提示（`precisionRisk`、`relativeXSpan`）与窄轴自动局部原点转换（`axisTransform`）
+   - 诚实标注输出类型 `outputKind`（`"vector"` / `"raster"` / `"hybrid"`）
+   - 自动版面质检（`legendOverlap`、`labelClipped`、`boxesOverlap`、`outside`、`invalidLogPoints`）
+
+---
+
+## 主要能力
+
+- **二维科研绘图**：直角 / 半对数 / 双对数 / 极坐标（`signed` / `clip`）、双 Y 轴、反转轴（FTIR / XRD）、数字 IC 阶跃波形、独立误差棒线宽（`errorBarWidth`）、残差子图、LaTeX 公式标注与参考线/特征峰标注。
+- **高稳定数值拟合**：中心化与尺度归一化 Householder QR 分解（免疫 Unix 时间戳与极窄横坐标），支持**加权最小二乘 WLS（`weighted: true`, `w = 1/σ²`, `absolute_sigma = true`）**。
+- **统计与三维场图**：分组柱状图、直方图（正态拟合）、饼图/环图、平滑 3D 曲面（含底面等高线）、3D 散点轨迹与 2D 热力等高线图——全部纯 Rust CPU 直出。
+- **原生表格直读**：支持 `.csv` / `.tsv` / `.txt` / `.xlsx` / `.xls` / `.xlsb` / `.ods`（魔数嗅探 + `--sheet` / `"sheet"` 指定工作表）。
+- **期刊投稿导出**：
+  - **矢量 PDF**（`.pdf`），按 `--width-mm 89` 精确写入物理 `/MediaBox` 尺寸
+  - **无损 LZW TIFF**（`.tif` / `.tiff`）与 **PNG**（`.png`），支持 `--dpi 600` 与真正单通道 `--grayscale`
+  - **SVG**（`.svg`）矢量输出
+  - 期刊风格预设：`nature`、`ieee`、`acs`、`paper`、`report`
+  - 色盲友好配色板：`okabe-ito`、`tol-bright`、`nature`、`ieee`、`grayscale`（黑白打印自动循环实线 / 虚线 / 点线）
+- **AI Agent 原生友好**：10 个零端口 stdio MCP 工具、`--validate --strict` 模糊拼写纠错、分段 `--schema`、最小可用示例 `--example`，以及桌面端 `--open live.json` 热重载（AI 出初稿，人手微调）。
+
+---
+
+## 60 秒上手（CLI）
+
+```powershell
+# 1. 纯 Rust 无头渲染器自检（零 WebView2）
+.\画个图吧.exe --doctor
+
+# 2. 极速检查 CSV 或多工作表 Excel（含列名、类型、缺失数、极值行号与坐标 minAtX/maxAtX）
+.\画个图吧.exe --inspect experiment.xlsx --sheet Sheet2 --sample-rows 5
+
+# 3. 严格校验声明式 veriplot/v1 指令（向后兼容 drawlogic/v1）
+.\画个图吧.exe --validate fig1.json --strict
+
+# 4. 导出 89mm 期刊矢量 PDF 或 600 DPI 灰度 LZW TIFF
+.\画个图吧.exe --render fig1.json --out fig1.pdf --width-mm 89 --strict --report fig1.report.json
+.\画个图吧.exe --render fig1.json --out fig1.tif --width-mm 89 --dpi 600 --grayscale --strict
+
+# 5. 单进程批量高速渲染
+.\画个图吧.exe --batch manifest.json --strict
+
+# 6. 打开桌面界面并监听磁盘文件自动热重载（0.7s）
+.\画个图吧.exe --open fig1.json
+```
+
+### MCP 配置示例（零端口 `stdio`）
+
+```json
+{
+  "mcpServers": {
+    "veriplot": {
+      "command": "D:/path/to/画个图吧.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+完整协议与字段文档见 [`docs/API.md`](docs/API.md)。
+
+---
+
+## 源码构建与回归测试
+
+环境要求：**Rust (stable, >= 1.89)**、**Node.js 20+**、**Python 3.10+**（`publication.py` 需要 `Pillow`）。
+
+```powershell
+# 构建前端
+npm install
+npm run build
+
+# 单元测试与 Release 编译
+cd src-tauri
+cargo test --lib
+cargo build --release
+```
+
+零 WebView2 回归测试：
+
+```powershell
+$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = "C:\__no_such_webview2__"
+python tests/review/boundary.py src-tauri/target/release/veriplot.exe
+python tests/review/agent.py src-tauri/target/release/veriplot.exe
+python tests/review/publication.py release_portable
+```
+
+> 关于 `WebView2Loader.dll`：Windows 下双击启动交互式桌面 GUI 时，请将 `WebView2Loader.dll` 与 EXE 放在同一目录。无头渲染路径（`--render`、`--batch`、`--inspect`、`--validate`、`--doctor`、MCP）完全不依赖 WebView2。
+
+---
+
+## 开源协议
+
+MIT License — 详见 [LICENSE](LICENSE)。

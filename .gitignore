@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+src-tauri/target/
+release_portable/
+agent_test_kit/
+.cargo/config.toml
+__pycache__/
+*.pyc
+*.bak
+tests/review/acceptance-*
+tests/review/publication-*
+tests/review/integration-*
+tests/review/layout-*
+tests/review/run-*

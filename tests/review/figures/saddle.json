@@ -1,0 +1,25 @@
+{
+  "apiVersion": "drawlogic/v1",
+  "mode": "3d",
+  "title": "Double-well potential",
+  "style": "paper",
+  "field3d": {
+    "kind": "surface",
+    "expr": "(x^2-1)^2+0.5*y^2+0.23*x",
+    "xRange": [
+      -1.6,
+      1.6
+    ],
+    "yRange": [
+      -2,
+      2
+    ],
+    "gridN": 160,
+    "colormap": "coolwarm",
+    "showFloorContours": true,
+    "showSurfaceContours": true,
+    "xLabel": "x",
+    "yLabel": "y",
+    "zLabel": "Energy"
+  }
+}
