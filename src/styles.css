@@ -445,7 +445,15 @@ button:focus-visible {
   background: var(--bg-surface);
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
+}
+
+.sidebar-footer .btn-surface,
+.sidebar-footer .btn-ghost {
+  padding: 6px 6px;
+  gap: 4px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
 .splitter {

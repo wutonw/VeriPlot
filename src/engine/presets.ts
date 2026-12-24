@@ -496,3 +496,111 @@ export const FIELD3D_PRESETS: Array<{ id: string; name: string; desc: string; st
     },
   },
 ];
+
+/* ========================= 双语本地化模板获取器 ========================= */
+
+export function getExperimentPresets(locale: 'zh' | 'en'): ExperimentPreset[] {
+  if (locale !== 'en') return EXPERIMENT_PRESETS;
+  return EXPERIMENT_PRESETS.map((p) => {
+    if (p.id === 'bode_dual_y') {
+      return {
+        ...p,
+        config: {
+          ...p.config,
+          title: '2nd-Order Active Low-Pass Filter Bode Plot',
+          xLabel: 'Frequency $f$ (Hz)',
+          yLabel: 'Gain $|H|$ (dB)',
+          y2Label: 'Phase $\\varphi$ (°)',
+        },
+        curves: p.curves.map((c, i) => ({
+          ...c,
+          name: i === 0 ? 'Gain $|H|$ (dB)' : 'Phase $\\varphi$ (°)',
+        })),
+      };
+    }
+    if (p.id === 'ic_step_timing') {
+      return {
+        ...p,
+        config: {
+          ...p.config,
+          title: 'Synchronous Sampling Timing & ADC Output',
+          xLabel: 'Time $t$ (ns)',
+          yLabel: 'Normalized Level / Channel Offset',
+        },
+      };
+    }
+    if (p.id === 'chem_ftir') {
+      return {
+        ...p,
+        config: {
+          ...p.config,
+          title: 'FTIR Spectra Before and After Modification',
+          xLabel: 'Wavenumber $\\tilde{\\nu}$ (cm$^{-1}$)',
+          yLabel: 'Transmittance $T$ (a.u.)',
+        },
+        curves: p.curves.map((c, i) => ({
+          ...c,
+          name: i === 0 ? 'Modified Sample' : 'Pristine Matrix',
+        })),
+      };
+    }
+    return p;
+  });
+}
+
+export function getStatsPresets(locale: 'zh' | 'en') {
+  if (locale !== 'en') return STATS_PRESETS;
+  return STATS_PRESETS.map((p) => {
+    if (p.id === 'bar_compare') {
+      return {
+        ...p,
+        state: {
+          ...p.state,
+          title: 'Multi-Corner Process Yield Comparison',
+          xLabel: 'Process Corner',
+          yLabel: 'Yield (%)',
+        },
+      };
+    }
+    if (p.id === 'hist_gauss') {
+      return {
+        ...p,
+        state: {
+          ...p.state,
+          title: 'Monte Carlo Path Delay Distribution ($N = 30$)',
+          xLabel: 'Critical Path Delay (ps)',
+          yLabel: 'Count',
+        },
+      };
+    }
+    return p;
+  });
+}
+
+export function getField3DPresets(locale: 'zh' | 'en') {
+  if (locale !== 'en') return FIELD3D_PRESETS;
+  return FIELD3D_PRESETS.map((p) => {
+    if (p.id === 'surf_dipole') {
+      return {
+        ...p,
+        state: {
+          ...p.state,
+          title: 'Dipole Scalar Potential ($\\varphi(x, y)$)',
+        },
+      };
+    }
+    if (p.id === 'heatmap_field') {
+      return {
+        ...p,
+        state: {
+          ...p.state,
+          title: '2D Gaussian Mode Intensity',
+          xLabel: '$x$ (μm)',
+          yLabel: '$y$ (μm)',
+          zLabel: 'Relative Intensity',
+        },
+      };
+    }
+    return p;
+  });
+}

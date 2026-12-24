@@ -220,22 +220,38 @@ fn sanitize_filename(name: &str, fallback: &str) -> String {
 }
 
 #[tauri::command]
-fn save_png_dialog(default_name: String, content_base64: String, tiff: Option<bool>, grayscale: Option<bool>) -> Result<Option<String>, String> {
+fn save_png_dialog(
+    default_name: String,
+    content_base64: String,
+    tiff: Option<bool>,
+    grayscale: Option<bool>,
+    locale: Option<String>,
+) -> Result<Option<String>, String> {
+    let is_en = locale.as_deref() == Some("en");
     let bytes = general_purpose::STANDARD
         .decode(content_base64)
         .map_err(|e| format!("PNG 数据解码失败: {}", e))?;
     let tif = tiff.unwrap_or(false);
     let (name, extensions): (&str, &[&str]) = if tif { ("TIFF", &["tif","tiff"]) } else { ("PNG", &["png"]) };
     let safe_name = sanitize_filename(&default_name, if tif { "plot.tif" } else { "plot.png" });
+    let dialog_title = if is_en {
+        format!("Export {name} Image")
+    } else {
+        format!("导出 {name} 图片")
+    };
     let picked = FileDialog::new()
-        .set_title(format!("导出 {name} 图片"))
+        .set_title(dialog_title)
         .add_filter(name, extensions)
         .set_file_name(&safe_name)
         .save_file();
     if let Some(mut path) = picked {
         if path.extension().is_none() { path.set_extension(extensions[0]); }
         if !extensions.iter().any(|ext| path.extension().is_some_and(|s| s.eq_ignore_ascii_case(ext))) {
-            return Err(format!("请选择 {name} 文件名"));
+            return Err(if is_en {
+                format!("Please choose a {name} file")
+            } else {
+                format!("请选择 {name} 文件名")
+            });
         }
         let encoded = raster::encode(bytes, tif, grayscale.unwrap_or(false))?;
         write_parent_and_bytes(&path, &encoded, name)?;
@@ -250,11 +266,18 @@ fn save_text_dialog(
     filter_name: String,
     extension: String,
     content: String,
+    locale: Option<String>,
 ) -> Result<Option<String>, String> {
+    let is_en = locale.as_deref() == Some("en");
     let ext_slice = [extension.as_str()];
     let safe_name = sanitize_filename(&default_name, &format!("export.{}", extension));
+    let dialog_title = if is_en {
+        format!("Save {}", filter_name)
+    } else {
+        format!("保存 {}", filter_name)
+    };
     let picked = FileDialog::new()
-        .set_title(&format!("保存 {}", filter_name))
+        .set_title(&dialog_title)
         .add_filter(&filter_name, &ext_slice)
         .set_file_name(&safe_name)
         .save_file();
@@ -269,10 +292,22 @@ fn save_text_dialog(
 }
 
 #[tauri::command]
-fn open_project_dialog() -> Result<Option<OpenedProject>, String> {
+fn open_project_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, String> {
+    let is_en = locale.as_deref() == Some("en");
     let picked = FileDialog::new()
-        .set_title("打开工程或 veriplot/v1 JSON 文件")
-        .add_filter("VeriPlot 工程或 API 文件", &["json"])
+        .set_title(if is_en {
+            "Open Project or veriplot/v1 JSON"
+        } else {
+            "打开工程或 veriplot/v1 JSON 文件"
+        })
+        .add_filter(
+            if is_en {
+                "VeriPlot Project / API JSON"
+            } else {
+                "VeriPlot 工程或 API 文件"
+            },
+            &["json"],
+        )
         .pick_file();
     if let Some(path) = picked {
         let content = fs::read_to_string(&path).map_err(|e| format!("读取工程失败: {}", e))?;
@@ -286,10 +321,22 @@ fn open_project_dialog() -> Result<Option<OpenedProject>, String> {
 }
 
 #[tauri::command]
-fn open_csv_dialog() -> Result<Option<OpenedProject>, String> {
+fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, String> {
+    let is_en = locale.as_deref() == Some("en");
     let picked = FileDialog::new()
-        .set_title("导入科研数据 CSV / TSV / TXT / DAT")
-        .add_filter("数据表格文件", &["csv", "tsv", "txt", "dat"])
+        .set_title(if is_en {
+            "Import Data (CSV / TSV / TXT / DAT)"
+        } else {
+            "导入科研数据 CSV / TSV / TXT / DAT"
+        })
+        .add_filter(
+            if is_en {
+                "Tabular Data Files"
+            } else {
+                "数据表格文件"
+            },
+            &["csv", "tsv", "txt", "dat"],
+        )
         .pick_file();
     if let Some(path) = picked {
         let raw = fs::read_to_string(&path).map_err(|e| format!("读取数据文件失败: {}", e))?;

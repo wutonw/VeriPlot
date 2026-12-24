@@ -32,11 +32,11 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_FIELD3D_STATE,
   DEFAULT_STATS_STATE,
-  EXPERIMENT_PRESETS,
-  FIELD3D_PRESETS,
+  getExperimentPresets,
+  getField3DPresets,
+  getStatsPresets,
   pickNextSeriesIdentity,
   SERIES_PALETTE,
-  STATS_PRESETS,
 } from './engine/presets';
 import {
   blobToBase64,
@@ -1231,7 +1231,7 @@ export const App: React.FC = () => {
       const filename = `${safeBaseName(activeTitle, 'plot')}_${printDpi}dpi.${tiff ? 'tif' : 'png'}`;
       const blob = await pngDensity(await renderCurrentPngBlob(width, height, printScale), printDpi);
       if (isTauriDesktop()) {
-        const saved = await desktopSaveRaster(filename, blob, tiff, printGray);
+        const saved = await desktopSaveRaster(filename, blob, tiff, printGray, locale);
         if (!saved) return;
       } else {
         triggerBrowserDownload(blob, filename);
@@ -1250,7 +1250,13 @@ export const App: React.FC = () => {
       const svg = sizeSvg(buildCurrentSvg(sz.width, sz.height, printScale),
         printLayout(config.exportPreset, { ...sz, format: 'svg', scale: printScale, dpi: printDpi }));
       if (isTauriDesktop()) {
-        const saved = await desktopSaveText(filename, 'SVG Vector', 'svg', svg);
+        const saved = await desktopSaveText(
+          filename,
+          locale === 'en' ? 'SVG Vector' : 'SVG 矢量图',
+          'svg',
+          svg,
+          locale
+        );
         if (saved) notify(t('toastSavedSvg'));
         return;
       }
@@ -1272,7 +1278,13 @@ export const App: React.FC = () => {
     );
     setExportOpen(false);
     if (isTauriDesktop()) {
-      const saved = await desktopSaveText(filename, 'VeriPlot Project', 'json', payload);
+      const saved = await desktopSaveText(
+        filename,
+        locale === 'en' ? 'VeriPlot Project' : 'VeriPlot 工程文件',
+        'json',
+        payload,
+        locale
+      );
       if (saved) notify(t('toastSavedProject'));
       return;
     }
@@ -1359,7 +1371,7 @@ export const App: React.FC = () => {
   const handleOpenProjectTrigger = async () => {
     setExportOpen(false);
     if (isTauriDesktop()) {
-      const opened = await desktopOpenProject();
+      const opened = await desktopOpenProject(locale);
       if (opened) parseAndLoadProjectText(opened.filename, opened.content);
       return;
     }
@@ -1406,7 +1418,7 @@ export const App: React.FC = () => {
 
   const handleImportCsvTrigger = async () => {
     if (isTauriDesktop()) {
-      const opened = await desktopOpenCsv();
+      const opened = await desktopOpenCsv(locale);
       if (opened) applyImportedCsv(opened.filename, opened.content);
       return;
     }
@@ -1986,7 +1998,7 @@ export const App: React.FC = () => {
               {presetsOpen && (
                 <div className="menu-popover up" onMouseLeave={() => setPresetsOpen(false)}>
                   {appMode === '2d' &&
-                    EXPERIMENT_PRESETS.map((preset) => {
+                    getExperimentPresets(locale).map((preset) => {
                       const pd = getPresetDisplay(preset.id, preset.name, preset.desc, locale);
                       return (
                         <button
@@ -2007,7 +2019,7 @@ export const App: React.FC = () => {
                       );
                     })}
                   {appMode === 'stats' &&
-                    STATS_PRESETS.map((preset) => {
+                    getStatsPresets(locale).map((preset) => {
                       const pd = getPresetDisplay(preset.id, preset.name, preset.desc, locale);
                       return (
                         <button
@@ -2026,7 +2038,7 @@ export const App: React.FC = () => {
                       );
                     })}
                   {appMode === '3d' &&
-                    FIELD3D_PRESETS.map((preset) => {
+                    getField3DPresets(locale).map((preset) => {
                       const pd = getPresetDisplay(preset.id, preset.name, preset.desc, locale);
                       return (
                         <button

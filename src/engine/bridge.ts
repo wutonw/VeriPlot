@@ -32,13 +32,20 @@ export async function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export async function desktopSaveRaster(defaultName: string, blob: Blob, tiff: boolean, grayscale: boolean): Promise<string | null> {
+export async function desktopSaveRaster(
+  defaultName: string,
+  blob: Blob,
+  tiff: boolean,
+  grayscale: boolean,
+  locale: 'zh' | 'en' = 'zh'
+): Promise<string | null> {
   const b64 = await blobToBase64(blob);
   return tauriInvoke<string | null>('save_png_dialog', {
     defaultName,
     contentBase64: b64,
     tiff,
     grayscale,
+    locale,
   });
 }
 
@@ -46,22 +53,24 @@ export async function desktopSaveText(
   defaultName: string,
   filterName: string,
   extension: string,
-  content: string
+  content: string,
+  locale: 'zh' | 'en' = 'zh'
 ): Promise<string | null> {
   return tauriInvoke<string | null>('save_text_dialog', {
     defaultName,
     filterName,
     extension,
     content,
+    locale,
   });
 }
 
-export async function desktopOpenProject(): Promise<{ filename: string; content: string } | null> {
-  return tauriInvoke<{ filename: string; content: string } | null>('open_project_dialog');
+export async function desktopOpenProject(locale: 'zh' | 'en' = 'zh'): Promise<{ filename: string; content: string } | null> {
+  return tauriInvoke<{ filename: string; content: string } | null>('open_project_dialog', { locale });
 }
 
-export async function desktopOpenCsv(): Promise<{ filename: string; content: string } | null> {
-  return tauriInvoke<{ filename: string; content: string } | null>('open_csv_dialog');
+export async function desktopOpenCsv(locale: 'zh' | 'en' = 'zh'): Promise<{ filename: string; content: string } | null> {
+  return tauriInvoke<{ filename: string; content: string } | null>('open_csv_dialog', { locale });
 }
 
 export async function desktopCopyPng(blob: Blob): Promise<void> {
