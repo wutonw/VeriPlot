@@ -24,11 +24,13 @@ import {
   parseMixedLatex,
 } from '../engine/latexPlot';
 import { SPRING_DRAG, SPRING_POP, stepSpring } from '../utils/spring';
+import { useI18n, type Locale } from '../i18n';
 
 interface PlotCanvasProps {
   entries: ComputedEntry[];
   config: PlotConfig;
   theme: ThemeMode;
+  locale?: Locale;
   viewportOverride: Viewport | null;
   onViewportChange: (vp: Viewport | null) => void;
   onToggleOutlier: (curveId: string, pointIndex: number) => void;
@@ -72,7 +74,8 @@ export function renderPlot2DToCanvas(
   theme: ThemeMode,
   cursor: { x: number; y: number; inside: boolean } = { x: 0, y: 0, inside: false },
   hovered: HoveredPoint | null = null,
-  pulseRings: PulseRing[] = []
+  pulseRings: PulseRing[] = [],
+  locale: Locale = 'zh'
 ) {
   const colors = resolvePlotColors(theme, config.exportStyle);
   const isPolar = config.coordMode === 'polar';
@@ -114,7 +117,8 @@ export function renderPlot2DToCanvas(
       plan.axisWidth,
       logBase,
       cursor,
-      hovered
+      hovered,
+      locale
     );
   }
 
@@ -128,7 +132,9 @@ export function renderPlot2DToCanvas(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      '在左侧输入数据、直接粘贴 Excel / CSV 列，或点击「导出 → API / JSON」驱动绘图',
+      locale === 'en'
+        ? 'Enter data on the left, paste Excel/CSV columns, or open Export → API / JSON'
+        : '在左侧输入数据、直接粘贴 Excel / CSV 列，或点击「导出 → API / JSON」驱动绘图',
       main.left + main.width / 2,
       main.top + main.height / 2
     );
@@ -231,11 +237,14 @@ export const PlotCanvas: React.FC<PlotCanvasProps> = ({
   entries,
   config,
   theme,
+  locale: localeProp,
   viewportOverride,
   onViewportChange,
   onToggleOutlier,
   onCursorReadout,
 }) => {
+  const { locale: ctxLocale, t } = useI18n();
+  const locale = localeProp ?? ctxLocale;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 780, height: 540 });
@@ -298,7 +307,8 @@ export const PlotCanvas: React.FC<PlotCanvasProps> = ({
       theme,
       cursorRef.current,
       hovered,
-      pulseRingsRef.current
+      pulseRingsRef.current,
+      locale
     );
     ctx.restore();
   };
@@ -530,7 +540,7 @@ export const PlotCanvas: React.FC<PlotCanvasProps> = ({
     if (onCursorReadout) {
       if (hit) {
         onCursorReadout(
-          `${hit.curveName} #${hit.index + 1} · (${fmtSci(hit.x, 3)}, ${fmtSci(hit.y, 3)})${hit.excluded ? ' [已剔除]' : ''}`
+          `${hit.curveName} #${hit.index + 1} · (${fmtSci(hit.x, 3)}, ${fmtSci(hit.y, 3)})${hit.excluded ? t('excludedTag') : ''}`
         );
       } else if (!isPolar && mx >= main.left && mx <= main.right && my >= main.top && my <= main.bottom) {
         const pt = mapScreenToData(mx, my, main, animatedVpRef.current ?? targetVp, isLogX, isLogY, invX, invY);
@@ -674,7 +684,7 @@ export const PlotCanvas: React.FC<PlotCanvasProps> = ({
             {hovered.errY > 0 ? ` ± ${fmtSci(hovered.errY, 3)}` : ''})
           </div>
           <div className="point-tooltip-hint">
-            {hovered.excluded ? '已剔除拟合 · 点击恢复' : '点击可剔除此异常点'}
+            {hovered.excluded ? t('tooltipRestore') : t('tooltipExclude')}
           </div>
         </div>
       )}
@@ -816,7 +826,8 @@ function drawCartesianPlot(
   canvasWidth: number,
   logBase: number,
   cursor: { x: number; y: number; inside: boolean },
-  hovered: HoveredPoint | null
+  hovered: HoveredPoint | null,
+  locale: Locale = 'zh'
 ) {
   const invX = Boolean(config.invertX);
   const invY = Boolean(config.invertY);
@@ -1233,7 +1244,7 @@ function drawCartesianPlot(
     }
     ctx.restore();
 
-    drawMathNodesCanvas(ctx, parseMixedLatex('残差 $\\Delta y$'), residual.left + 8, residual.top + fonts.tick * 0.85, Math.round(fonts.tick * 0.85), colors.textSecondary, {
+    drawMathNodesCanvas(ctx, parseMixedLatex(locale === 'en' ? 'Residual $\\Delta y$' : '残差 $\\Delta y$'), residual.left + 8, residual.top + fonts.tick * 0.85, Math.round(fonts.tick * 0.85), colors.textSecondary, {
       align: 'left',
       mathMode: false,
     });

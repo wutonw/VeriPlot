@@ -30,6 +30,7 @@ import {
 } from './Icons';
 import { FeedbackActionButton, LatexMath, SmoothCollapse, SpringSwitch } from './Primitives';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { useI18n } from '../i18n';
 
 const FIT_OPTIONS: Array<{ value: FitType; label: string }> = [
   { value: 'line', label: '折线' },
@@ -93,6 +94,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
   onRemoveCustomColor,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
   const [opTarget, setOpTarget] = useState<'x' | 'y'>('y');
   const [opType, setOpType] = useState<BatchOperator>('*');
@@ -120,9 +122,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
         excludedIndices: [],
       });
       onNotify(
-        parsed.errText
-          ? '已自动识别并导入 X、Y 与误差列数据'
-          : '已自动识别 Excel 两列数据并填入 X / Y'
+        parsed.errText ? t('toastPasted3') : t('toastPasted2')
       );
     }
   };
@@ -137,12 +137,12 @@ export const CurveCard: React.FC<CurveCardProps> = ({
     }
     const operand = isUnaryOp ? 1 : parseSingleConstant(opValue, NaN);
     if (!isUnaryOp && !Number.isFinite(operand)) {
-      setOpError('请输入有效的操作数（支持 p / e）');
+      setOpError(t('invalidOperand'));
       return;
     }
     const { result, error } = applyBatchTransform(parsed.values, opType, operand);
     if (error || !result) {
-      setOpError(error ?? '运算失败');
+      setOpError(error ?? t('transformFailed'));
       return;
     }
     const formatted = formatArrayToText(result);
@@ -150,7 +150,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
       history: pushHistory(),
       ...(opTarget === 'x' ? { xText: formatted } : { yText: formatted }),
     });
-    onNotify(`已对 ${opTarget.toUpperCase()} 列应用变换，可随时撤销`);
+    onNotify(t('toastTransformed', { col: opTarget.toUpperCase() }));
   };
 
   const handleUndo = () => {
@@ -162,7 +162,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
       errYText: prev.errYText,
       history: curve.history.slice(0, -1),
     });
-    onNotify('已撤销上一次数据变换');
+    onNotify(t('toastUndoTransform'));
   };
 
   // 表格模式行编辑辅助
@@ -205,8 +205,8 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           type="button"
           className="drag-handle"
           onPointerDown={onDragStart}
-          title="按住拖拽排序"
-          aria-label="拖拽排序曲线"
+          title={t('dragSortTitle')}
+          aria-label={t('dragSortAria')}
         >
           <IconGrip size={14} />
         </button>
@@ -217,7 +217,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           onChange={(c) => onChange({ color: c })}
           onSaveCustomColor={onSaveCustomColor}
           onRemoveCustomColor={onRemoveCustomColor}
-          title="自定义曲线颜色与调色盘"
+          title={t('customCurveColor')}
         />
 
         <input
@@ -225,21 +225,21 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           className="curve-name-input"
           value={curve.name}
           onChange={(e) => onChange({ name: e.target.value })}
-          placeholder="曲线名称"
+          placeholder={t('curveNamePlaceholder')}
         />
 
         {curve.kind === 'formula' ? (
           <span className="mode-switch-chip" style={{ color: 'var(--accent)', background: 'var(--accent-soft)' }}>
-            f(x) 仿真
+            {t('simBadge')}
           </span>
         ) : (
           <button
             type="button"
             className="mode-switch-chip"
             onClick={() => onChange({ inputMode: curve.inputMode === 'quick' ? 'table' : 'quick' })}
-            title={curve.inputMode === 'quick' ? '切换到逐点表格编辑' : '切回单行快捷输入'}
+            title={curve.inputMode === 'quick' ? t('toTableTitle') : t('toQuickTitle')}
           >
-            <IconTable size={12} /> {curve.inputMode === 'quick' ? '表格' : '单行'}
+            <IconTable size={12} /> {curve.inputMode === 'quick' ? t('tableBtn') : t('inlineBtn')}
           </button>
         )}
 
@@ -247,13 +247,13 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           type="button"
           className="btn-icon"
           onClick={() => onChange({ visible: !curve.visible })}
-          title={curve.visible ? '隐藏曲线' : '显示曲线'}
+          title={curve.visible ? t('hideCurve') : t('showCurve')}
         >
           {curve.visible ? <IconEye size={15} /> : <IconEyeOff size={15} />}
         </button>
 
         {canDelete && (
-          <button type="button" className="btn-icon danger" onClick={onDelete} title="删除曲线">
+          <button type="button" className="btn-icon danger" onClick={onDelete} title={t('deleteCurve')}>
             <IconTrash size={14} />
           </button>
         )}
@@ -269,25 +269,25 @@ export const CurveCard: React.FC<CurveCardProps> = ({
                 className={`segmented-btn ${(curve.formulaMode ?? 'explicit') === 'explicit' ? 'active' : ''}`}
                 onClick={() => onChange({ formulaMode: 'explicit' })}
               >
-                {isPolar ? '极坐标 ρ(θ)' : '显式 y = f(x)'}
+                {isPolar ? t('polarExplicit') : t('explicitMode')}
               </button>
               <button
                 type="button"
                 className={`segmented-btn ${curve.formulaMode === 'parametric' ? 'active' : ''}`}
                 onClick={() => onChange({ formulaMode: 'parametric' })}
               >
-                参数 x(t), y(t)
+                {t('parametricMode')}
               </button>
             </div>
             <select
               value={curve.lineStyle}
               onChange={(e) => onChange({ lineStyle: e.target.value as LineStyle })}
               style={{ width: 72, padding: '4px 6px', fontSize: 12 }}
-              aria-label="线型"
+              aria-label={t('lineStyleAria')}
             >
-              <option value="solid">实线</option>
-              <option value="dashed">虚线</option>
-              <option value="dotted">点线</option>
+              <option value="solid">{t('lineSolid')}</option>
+              <option value="dashed">{t('lineDashed')}</option>
+              <option value="dotted">{t('lineDotted')}</option>
             </select>
           </div>
 
@@ -300,7 +300,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
                   className="data-input tnum"
                   value={curve.exprX ?? ''}
                   onChange={(e) => onChange({ exprX: e.target.value })}
-                  placeholder="如：sin(3*t)"
+                  placeholder={t('exprXPlaceholder')}
                   spellCheck={false}
                 />
               </div>
@@ -311,7 +311,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
                   className="data-input tnum"
                   value={curve.exprY ?? ''}
                   onChange={(e) => onChange({ exprY: e.target.value })}
-                  placeholder="如：sin(4*t + pi/2)"
+                  placeholder={t('exprYParamPlaceholder')}
                   spellCheck={false}
                 />
               </div>
@@ -324,7 +324,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
                 className="data-input tnum"
                 value={curve.exprY ?? ''}
                 onChange={(e) => onChange({ exprY: e.target.value })}
-                placeholder="如：5*exp(-0.2*x)*cos(2*pi*x) 或 sin(x)/x"
+                placeholder={t('exprYPlaceholder')}
                 spellCheck={false}
               />
             </div>
@@ -332,47 +332,47 @@ export const CurveCard: React.FC<CurveCardProps> = ({
 
           <div className="inline-grid-2">
             <div className="field-group">
-              <span className="field-label">{curve.formulaMode === 'parametric' ? 't 起点' : isPolar ? 'θ 起点' : 'X 起点（留空无限）'}</span>
+              <span className="field-label">{curve.formulaMode === 'parametric' ? t('tStart') : isPolar ? t('thetaStart') : t('xStartInf')}</span>
               <input
                 className="mono"
                 value={curve.domainMin ?? ''}
                 onChange={(e) => onChange({ domainMin: e.target.value })}
-                placeholder={curve.formulaMode === 'parametric' ? '0' : '留空无限延伸'}
+                placeholder={curve.formulaMode === 'parametric' ? '0' : t('blankInfPlaceholder')}
               />
             </div>
             <div className="field-group">
-              <span className="field-label">{curve.formulaMode === 'parametric' ? 't 终点' : isPolar ? 'θ 终点' : 'X 终点（留空无限）'}</span>
+              <span className="field-label">{curve.formulaMode === 'parametric' ? t('tEnd') : isPolar ? t('thetaEnd') : t('xEndInf')}</span>
               <input
                 className="mono"
                 value={curve.domainMax ?? ''}
                 onChange={(e) => onChange({ domainMax: e.target.value })}
-                placeholder={curve.formulaMode === 'parametric' ? '2p' : '留空无限延伸'}
+                placeholder={curve.formulaMode === 'parametric' ? '2p' : t('blankInfPlaceholder')}
               />
             </div>
           </div>
 
           <div className="inline-grid-2" style={{ paddingTop: 2 }}>
             <div className="field-group">
-              <span className="field-label">归属 Y 轴</span>
+              <span className="field-label">{t('assignYAxis')}</span>
               <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
                 <button
                   type="button"
                   className={`segmented-btn ${(curve.yAxis ?? 'left') === 'left' ? 'active' : ''}`}
                   onClick={() => onChange({ yAxis: 'left' })}
                 >
-                  左 Y
+                  {t('leftY')}
                 </button>
                 <button
                   type="button"
                   className={`segmented-btn ${curve.yAxis === 'right' ? 'active' : ''}`}
                   onClick={() => onChange({ yAxis: 'right' })}
                 >
-                  右 Y
+                  {t('rightY')}
                 </button>
               </div>
             </div>
             <div className="field-group">
-              <span className="field-label">Y 堆叠偏移</span>
+              <span className="field-label">{t('yOffset')}</span>
               <input
                 className="mono"
                 type="number"
@@ -387,7 +387,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
             <SpringSwitch
               checked={curve.showFormula}
               onChange={(v) => onChange({ showFormula: v })}
-              label="在图内标注公式"
+              label={t('showFormulaInPlot')}
             />
           </div>
         </div>
@@ -404,7 +404,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               value={curve.xText}
               onChange={(e) => onChange({ xText: e.target.value })}
               onPaste={handleSmartPaste}
-              placeholder={isPolar ? '0, p/6, p/3, p/2 ...（支持直接粘贴两列）' : '1, 2, 3, 4 ...（支持 p/e 或粘贴 Excel 两列）'}
+              placeholder={isPolar ? t('xPastePolar') : t('xPasteCart')}
               spellCheck={false}
             />
           </div>
@@ -416,7 +416,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               value={curve.yText}
               onChange={(e) => onChange({ yText: e.target.value })}
               onPaste={handleSmartPaste}
-              placeholder="对应纵坐标数据..."
+              placeholder={t('yPlaceholder')}
               spellCheck={false}
             />
           </div>
@@ -461,34 +461,46 @@ export const CurveCard: React.FC<CurveCardProps> = ({
             style={{ width: '100%', justifyContent: 'center', marginTop: 4, fontSize: 12 }}
             onClick={addTableRow}
           >
-            + 追加一行数据点
+            {t('appendRow')}
           </button>
         </div>
       )}
 
       {/* 拟合方式药丸 */}
       <div className="fit-pills">
-        {FIT_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            className={`fit-pill ${curve.fitType === opt.value ? 'active' : ''}`}
-            onClick={() => onChange({ fitType: opt.value })}
-          >
-            {opt.label}
-          </button>
-        ))}
+        {FIT_OPTIONS.map((opt) => {
+          const fitLbl =
+            opt.value === 'line' ? t('fitLine')
+            : opt.value === 'step' ? t('fitStep')
+            : opt.value === 'scatter' ? t('fitScatter')
+            : opt.value === 'linear' ? t('fitLinear')
+            : opt.value === 'poly' ? t('fitPoly')
+            : opt.value === 'exp' ? t('fitExp')
+            : opt.value === 'log' ? t('fitLog')
+            : opt.value === 'power' ? t('fitPower')
+            : t('fitSpline');
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              className={`fit-pill ${curve.fitType === opt.value ? 'active' : ''}`}
+              onClick={() => onChange({ fitType: opt.value })}
+            >
+              {fitLbl}
+            </button>
+          );
+        })}
       </div>
 
       {/* 多项式阶数步进器（仅选中多项式时丝滑展开） */}
       <SmoothCollapse open={curve.fitType === 'poly'}>
         <div className="degree-row">
-          <span>多项式阶数</span>
+          <span>{t('polyDegree')}</span>
           <div className="stepper tnum">
             <button
               type="button"
               onClick={() => onChange({ degree: Math.max(1, curve.degree - 1) })}
-              aria-label="降低阶数"
+              aria-label={t('degDecAria')}
             >
               −
             </button>
@@ -496,12 +508,12 @@ export const CurveCard: React.FC<CurveCardProps> = ({
             <button
               type="button"
               onClick={() => onChange({ degree: Math.min(8, curve.degree + 1) })}
-              aria-label="提高阶数"
+              aria-label={t('degIncAria')}
             >
               +
             </button>
           </div>
-          <span style={{ color: 'var(--text-tertiary)', fontSize: 11.5 }}>建议 2–4 阶防过拟合</span>
+          <span style={{ color: 'var(--text-tertiary)', fontSize: 11.5 }}>{t('polyHint')}</span>
         </div>
       </SmoothCollapse>
       </>
@@ -518,8 +530,8 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               className="btn-ghost"
               icon={<IconCopy size={13} />}
               label="LaTeX"
-              doneLabel="已复制"
-              title="复制 LaTeX 公式代码（可直接粘贴到 Word/Overleaf/Typora）"
+              doneLabel={t('copied')}
+              title={t('copyLatexTitle')}
               onAction={async () => {
                 const texCopy =
                   fit.r2 !== null
@@ -565,7 +577,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           aria-expanded={moreOpen}
         >
           <IconChevronDown size={14} className={`chevron ${moreOpen ? 'open' : ''}`} />
-          <span>{moreOpen ? '收起高级设置' : '误差棒 / 延伸 / 批量运算'}</span>
+          <span>{moreOpen ? t('collapseMore') : t('expandMore')}</span>
         </button>
 
         {curve.excludedIndices.length > 0 && (
@@ -573,10 +585,10 @@ export const CurveCard: React.FC<CurveCardProps> = ({
             type="button"
             className="outlier-chip tnum"
             onClick={() => onChange({ excludedIndices: [] })}
-            title="恢复所有被剔除的数据点"
+            title={t('excludedRestoreTitle')}
           >
             <IconReset size={11} />
-            已剔除 {curve.excludedIndices.length} 点 · 恢复
+            {t('excludedRestore', { n: curve.excludedIndices.length })}
           </button>
         )}
       </div>
@@ -587,39 +599,47 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           {/* 归属轴 / 标记形状 / 堆叠偏移 */}
           <div className="inline-grid-3">
             <div className="field-group">
-              <span className="field-label">归属 Y 轴</span>
+              <span className="field-label">{t('assignYAxis')}</span>
               <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
                 <button
                   type="button"
                   className={`segmented-btn ${(curve.yAxis ?? 'left') === 'left' ? 'active' : ''}`}
                   onClick={() => onChange({ yAxis: 'left' })}
                 >
-                  左
+                  {t('leftShort')}
                 </button>
                 <button
                   type="button"
                   className={`segmented-btn ${curve.yAxis === 'right' ? 'active' : ''}`}
                   onClick={() => onChange({ yAxis: 'right' })}
                 >
-                  右
+                  {t('rightShort')}
                 </button>
               </div>
             </div>
             <div className="field-group">
-              <span className="field-label">标记形状</span>
+              <span className="field-label">{t('markerShape')}</span>
               <select
                 value={curve.markerShape ?? 'circle'}
                 onChange={(e) => onChange({ markerShape: e.target.value as MarkerShape })}
               >
-                {MARKER_SHAPES.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label} {m.title}
-                  </option>
-                ))}
+                {MARKER_SHAPES.map((m) => {
+                  const sTitle =
+                    m.value === 'circle' ? t('shapeCircle')
+                    : m.value === 'square' ? t('shapeSquare')
+                    : m.value === 'triangle' ? t('shapeTriangle')
+                    : m.value === 'diamond' ? t('shapeDiamond')
+                    : t('shapeCross');
+                  return (
+                    <option key={m.value} value={m.value}>
+                      {m.label} {sTitle}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div className="field-group">
-              <span className="field-label">Y 堆叠偏移</span>
+              <span className="field-label">{t('yOffset')}</span>
               <input
                 className="mono"
                 type="number"
@@ -633,16 +653,16 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           {/* 误差棒与外推延伸 */}
           <div className="inline-grid-3">
             <div className="field-group">
-              <span className="field-label">误差棒 ±ΔY</span>
+              <span className="field-label">{t('errorBarLabel')}</span>
               <input
                 className="mono"
                 value={curve.errYText}
                 onChange={(e) => onChange({ errYText: e.target.value })}
-                placeholder="单值或数组"
+                placeholder={t('errorBarPlaceholder')}
               />
             </div>
             <div className="field-group">
-              <span className="field-label">前延伸</span>
+              <span className="field-label">{t('extendLeft')}</span>
               <input
                 className="mono"
                 value={curve.extendLeft}
@@ -651,7 +671,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               />
             </div>
             <div className="field-group">
-              <span className="field-label">后延伸</span>
+              <span className="field-label">{t('extendRight')}</span>
               <input
                 className="mono"
                 value={curve.extendRight}
@@ -664,15 +684,15 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           {/* 批量列变换 + 一键撤销 */}
           <div className="field-group">
             <span className="field-label">
-              <span>列批量变换</span>
+              <span>{t('batchTransform')}</span>
               {curve.history.length > 0 && (
                 <button
                   type="button"
                   className="mode-switch-chip"
                   onClick={handleUndo}
-                  title="撤销上一次数据变换"
+                  title={t('undoTransformTitle')}
                 >
-                  <IconUndo size={11} /> 撤销 ({curve.history.length})
+                  <IconUndo size={11} /> {t('undoCount', { n: curve.history.length })}
                 </button>
               )}
             </span>
@@ -680,7 +700,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               <select
                 value={opTarget}
                 onChange={(e) => setOpTarget(e.target.value as 'x' | 'y')}
-                aria-label="运算目标列"
+                aria-label={t('opColAria')}
               >
                 <option value="x">{isPolar ? 'θ' : 'X'}</option>
                 <option value="y">{isPolar ? 'ρ' : 'Y'}</option>
@@ -688,7 +708,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               <select
                 value={opType}
                 onChange={(e) => setOpType(e.target.value as BatchOperator)}
-                aria-label="运算符"
+                aria-label={t('opAria')}
               >
                 {BATCH_OPS.map((op) => (
                   <option key={op.value} value={op.value}>
@@ -701,10 +721,10 @@ export const CurveCard: React.FC<CurveCardProps> = ({
                 value={isUnaryOp ? '—' : opValue}
                 disabled={isUnaryOp}
                 onChange={(e) => setOpValue(e.target.value)}
-                placeholder="数值"
+                placeholder={t('valuePlaceholder')}
               />
               <button type="button" className="btn-surface" style={{ padding: '5px 10px', fontSize: 12 }} onClick={handleApplyBatch}>
-                应用
+                {t('applyBtn')}
               </button>
             </div>
             {opError && (
@@ -715,18 +735,18 @@ export const CurveCard: React.FC<CurveCardProps> = ({
           {/* 样式微调 */}
           <div className="inline-grid-3">
             <div className="field-group">
-              <span className="field-label">线型</span>
+              <span className="field-label">{t('lineStyleLabel')}</span>
               <select
                 value={curve.lineStyle}
                 onChange={(e) => onChange({ lineStyle: e.target.value as LineStyle })}
               >
-                <option value="solid">实线</option>
-                <option value="dashed">虚线</option>
-                <option value="dotted">点线</option>
+                <option value="solid">{t('lineSolid')}</option>
+                <option value="dashed">{t('lineDashed')}</option>
+                <option value="dotted">{t('lineDotted')}</option>
               </select>
             </div>
             <div className="field-group">
-              <span className="field-label">线宽 ({curve.lineWidth}px)</span>
+              <span className="field-label">{t('lineWidthLabel', { w: curve.lineWidth })}</span>
               <input
                 type="range"
                 min={1}
@@ -738,7 +758,7 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               />
             </div>
             <div className="field-group">
-              <span className="field-label">点大小 ({curve.markerSize})</span>
+              <span className="field-label">{t('markerSizeLabel', { s: curve.markerSize })}</span>
               <input
                 type="range"
                 min={0}
@@ -756,12 +776,12 @@ export const CurveCard: React.FC<CurveCardProps> = ({
             <SpringSwitch
               checked={curve.showFormula}
               onChange={(v) => onChange({ showFormula: v })}
-              label="图内显示公式"
+              label={t('showFormulaInPlot')}
             />
             <SpringSwitch
               checked={curve.showXValues || curve.showYValues}
               onChange={(v) => onChange({ showXValues: v, showYValues: v })}
-              label="显示点坐标"
+              label={t('showCoords')}
             />
           </div>
 
@@ -770,22 +790,22 @@ export const CurveCard: React.FC<CurveCardProps> = ({
               <SpringSwitch
                 checked={curve.showXValues}
                 onChange={(v) => onChange({ showXValues: v })}
-                label="标 X"
+                label={t('labelX')}
               />
               <SpringSwitch
                 checked={curve.showYValues}
                 onChange={(v) => onChange({ showYValues: v })}
-                label="标 Y"
+                label={t('labelY')}
               />
               <select
                 value={curve.labelInterval}
                 onChange={(e) => onChange({ labelInterval: Number(e.target.value) as LabelInterval })}
-                aria-label="坐标显示间隔"
+                aria-label={t('labelIntervalAria')}
               >
-                <option value={1}>每个点</option>
-                <option value={2}>每隔 2 点</option>
-                <option value={5}>每隔 5 点</option>
-                <option value={10}>每隔 10 点</option>
+                <option value={1}>{t('every1')}</option>
+                <option value={2}>{t('every2')}</option>
+                <option value={5}>{t('every5')}</option>
+                <option value={10}>{t('every10')}</option>
               </select>
             </div>
           </SmoothCollapse>

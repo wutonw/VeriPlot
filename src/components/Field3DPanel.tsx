@@ -6,6 +6,7 @@ import { evaluateSurfaceGrid } from '../engine/field3dPlot';
 import { fmtSci } from '../engine/math';
 import { LatexMath, SpringSwitch } from './Primitives';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { getColormapLabel, useI18n } from '../i18n';
 import { IconAlert, IconReset } from './Icons';
 
 interface Field3DPanelProps {
@@ -30,6 +31,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
   onSaveCustomColor,
   onRemoveCustomColor,
 }) => {
+  const { locale, t } = useI18n();
   const evalCheck = useMemo(
     () => (state.kind !== 'scatter3' ? evaluateSurfaceGrid(state, false, false) : null),
     [state]
@@ -50,9 +52,9 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
         <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
           {(
             [
-              { id: 'surface', label: '3D 曲面' },
-              { id: 'scatter3', label: '3D 散点轨迹' },
-              { id: 'heatmap', label: '2D 热力等高' },
+              { id: 'surface', label: t('f3dSurface') },
+              { id: 'scatter3', label: t('f3dScatter') },
+              { id: 'heatmap', label: t('f3dHeatmap') },
             ] as Array<{ id: Field3DKind; label: string }>
           ).map((k) => (
             <button
@@ -68,15 +70,15 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 
         <div className="inline-grid-3" style={{ marginTop: 9 }}>
           <div className="field-group">
-            <span className="field-label">X 轴</span>
+            <span className="field-label">{t('xShort')}</span>
             <input value={state.xLabel} onChange={(e) => onChange({ xLabel: e.target.value })} />
           </div>
           <div className="field-group">
-            <span className="field-label">Y 轴</span>
+            <span className="field-label">{t('yShort')}</span>
             <input value={state.yLabel} onChange={(e) => onChange({ yLabel: e.target.value })} />
           </div>
           <div className="field-group">
-            <span className="field-label">Z / 色标</span>
+            <span className="field-label">{t('zShort')}</span>
             <input value={state.zLabel} onChange={(e) => onChange({ zLabel: e.target.value })} />
           </div>
         </div>
@@ -85,12 +87,12 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
       {state.kind !== 'scatter3' ? (
         <section className="panel-card">
           <div className="field-group">
-            <span className="field-label">二元函数表达式 z = f(x, y)</span>
+            <span className="field-label">{t('exprZLabel')}</span>
             <input
               className="mono"
               value={state.exprZ}
               onChange={(e) => onChange({ exprZ: e.target.value })}
-              placeholder="如：sinc(sqrt(x^2 + y^2)) 或 exp(-(x^2+y^2)/4)"
+              placeholder={t('exprZPlaceholder')}
               spellCheck={false}
             />
           </div>
@@ -103,7 +105,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
               {evalCheck?.isInfinite && (
                 <div className="formula-meta tnum">
                   <span>
-                    定义域：X [{fmtSci(evalCheck.xMin, 3)}, {fmtSci(evalCheck.xMax, 3)}] · 网格 {evalCheck.effectiveN}×{evalCheck.effectiveN}
+                    {t('domainMeta', { x0: fmtSci(evalCheck.xMin, 3), x1: fmtSci(evalCheck.xMax, 3), n: evalCheck.effectiveN })}
                   </span>
                 </div>
               )}
@@ -119,36 +121,36 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 
           <div className="inline-grid-2" style={{ marginTop: 9 }}>
             <div className="field-group">
-              <span className="field-label">X 范围（留空自动）</span>
+              <span className="field-label">{t('xRangeAuto')}</span>
               <div className="inline-grid-2">
                 <input
                   className="mono"
                   value={state.xMin}
                   onChange={(e) => onChange({ xMin: e.target.value })}
-                  placeholder="自动"
+                  placeholder={t('autoShort')}
                 />
                 <input
                   className="mono"
                   value={state.xMax}
                   onChange={(e) => onChange({ xMax: e.target.value })}
-                  placeholder="自动"
+                  placeholder={t('autoShort')}
                 />
               </div>
             </div>
             <div className="field-group">
-              <span className="field-label">Y 范围（留空自动）</span>
+              <span className="field-label">{t('yRangeAuto')}</span>
               <div className="inline-grid-2">
                 <input
                   className="mono"
                   value={state.yMin}
                   onChange={(e) => onChange({ yMin: e.target.value })}
-                  placeholder="自动"
+                  placeholder={t('autoShort')}
                 />
                 <input
                   className="mono"
                   value={state.yMax}
                   onChange={(e) => onChange({ yMax: e.target.value })}
-                  placeholder="自动"
+                  placeholder={t('autoShort')}
                 />
               </div>
             </div>
@@ -156,20 +158,20 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 
           <div className="inline-grid-2" style={{ marginTop: 9 }}>
             <div className="field-group">
-              <span className="field-label">色图 Colormap</span>
+              <span className="field-label">{t('colormapLabel')}</span>
               <select
                 value={state.colormap}
                 onChange={(e) => onChange({ colormap: e.target.value as ColormapName })}
               >
                 {COLORMAP_OPTIONS.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.label}
+                    {getColormapLabel(c.id, c.label, locale)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="field-group">
-              <span className="field-label tnum">采样细度 ({state.gridN}×{state.gridN})</span>
+              <span className="field-label tnum">{t('gridDensity', { n: state.gridN })}</span>
               <input
                 type="range"
                 min={48}
@@ -184,10 +186,10 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 
           {state.colormap === 'custom' && (
             <div className="custom-cmap-bar">
-              <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>三段配色：</span>
+              <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{t('customStops')}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {(['低值色', '中值色', '高值色'] as const).map((lbl, idx) => (
-                  <div key={lbl} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {([t('stopLow'), t('stopMid'), t('stopHigh')] as const).map((lbl, idx) => (
+                  <div key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <ColorPickerPopover
                       color={customStops[idx]}
                       customPalette={customPalette}
@@ -195,9 +197,9 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                       onSaveCustomColor={onSaveCustomColor}
                       onRemoveCustomColor={onRemoveCustomColor}
                       size={16}
-                      title={`选择${lbl}`}
+                      title={lbl}
                     />
-                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{lbl.slice(0, 2)}</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{lbl}</span>
                   </div>
                 ))}
               </div>
@@ -208,7 +210,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
             <SpringSwitch
               checked={Boolean(state.fullBleed)}
               onChange={(v) => onChange({ fullBleed: v })}
-              label="全屏铺展（去外框，曲面铺满画布）"
+              label={t('fullBleed')}
             />
             {state.kind === 'surface' ? (
               <>
@@ -216,22 +218,22 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                   <SpringSwitch
                     checked={state.showFloorContours !== false}
                     onChange={(v) => onChange({ showFloorContours: v })}
-                    label="底面等高线投影 (surfc)"
+                    label={t('floorContours')}
                   />
                 )}
                 <SpringSwitch
                   checked={Boolean(state.showSurfaceContours)}
                   onChange={(v) => onChange({ showSurfaceContours: v })}
-                  label="叠加曲面等高线"
+                  label={t('surfaceContours')}
                 />
                 <SpringSwitch
                   checked={state.showWireframe}
                   onChange={(v) => onChange({ showWireframe: v })}
-                  label="叠加细腻等参网格线"
+                  label={t('wireframe')}
                 />
                 {(state.showFloorContours !== false || state.showSurfaceContours) && (
                   <div className="field-group" style={{ marginTop: 2 }}>
-                    <span className="field-label tnum">等高线层数 ({state.contourLevels})</span>
+                    <span className="field-label tnum">{t('contourLevels', { n: state.contourLevels })}</span>
                     <input
                       type="range"
                       min={4}
@@ -249,10 +251,10 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                 <SpringSwitch
                   checked={state.showContours}
                   onChange={(v) => onChange({ showContours: v })}
-                  label="叠加等高线"
+                  label={t('showContours')}
                 />
                 <div className="field-group">
-                  <span className="field-label tnum">层数 ({state.contourLevels})</span>
+                  <span className="field-label tnum">{t('levelsShort', { n: state.contourLevels })}</span>
                   <input
                     type="range"
                     min={4}
@@ -276,7 +278,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                 className="data-input tnum"
                 value={state.scatterXText}
                 onChange={(e) => onChange({ scatterXText: e.target.value })}
-                placeholder="空间 X 坐标序列..."
+                placeholder={t('scatterXPh')}
               />
             </div>
             <div className="data-line-row">
@@ -285,7 +287,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                 className="data-input tnum"
                 value={state.scatterYText}
                 onChange={(e) => onChange({ scatterYText: e.target.value })}
-                placeholder="空间 Y 坐标序列..."
+                placeholder={t('scatterYPh')}
               />
             </div>
             <div className="data-line-row">
@@ -294,7 +296,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                 className="data-input tnum"
                 value={state.scatterZText}
                 onChange={(e) => onChange({ scatterZText: e.target.value })}
-                placeholder="空间 Z 坐标序列..."
+                placeholder={t('scatterZPh')}
               />
             </div>
           </div>
@@ -303,24 +305,24 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
             <SpringSwitch
               checked={state.scatterConnect}
               onChange={(v) => onChange({ scatterConnect: v })}
-              label="依次连线轨迹"
+              label={t('scatterConnect')}
             />
             <SpringSwitch
               checked={state.scatterDropLines}
               onChange={(v) => onChange({ scatterDropLines: v })}
-              label="底面投影垂线"
+              label={t('scatterDrop')}
             />
           </div>
 
           <div className="field-group" style={{ marginTop: 9 }}>
-            <span className="field-label">高度配色 Colormap</span>
+            <span className="field-label">{t('heightColormap')}</span>
             <select
               value={state.colormap}
               onChange={(e) => onChange({ colormap: e.target.value as ColormapName })}
             >
               {COLORMAP_OPTIONS.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.label}
+                  {getColormapLabel(c.id, c.label, locale)}
                 </option>
               ))}
             </select>
@@ -328,10 +330,10 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 
           {state.colormap === 'custom' && (
             <div className="custom-cmap-bar">
-              <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>三段配色：</span>
+              <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{t('customStops')}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {(['低值色', '中值色', '高值色'] as const).map((lbl, idx) => (
-                  <div key={lbl} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {([t('stopLow'), t('stopMid'), t('stopHigh')] as const).map((lbl, idx) => (
+                  <div key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <ColorPickerPopover
                       color={customStops[idx]}
                       customPalette={customPalette}
@@ -339,9 +341,9 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                       onSaveCustomColor={onSaveCustomColor}
                       onRemoveCustomColor={onRemoveCustomColor}
                       size={16}
-                      title={`选择${lbl}`}
+                      title={lbl}
                     />
-                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{lbl.slice(0, 2)}</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{lbl}</span>
                   </div>
                 ))}
               </div>
@@ -353,7 +355,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
       {state.kind !== 'heatmap' ? (
         <section className="panel-card">
           <div className="field-label" style={{ marginBottom: 6 }}>
-            <span>镜头视角与预设</span>
+            <span>{t('cameraTitle')}</span>
             <button
               type="button"
               className="mode-switch-chip"
@@ -369,7 +371,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                 })
               }
             >
-              <IconReset size={11} /> 复位
+              <IconReset size={11} /> {t('resetShort')}
             </button>
           </div>
 
@@ -379,6 +381,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
           >
             {VIEW_PRESETS.map((p) => {
               const active = Math.abs(state.azimuth - p.az) < 2 && Math.abs(state.elevation - p.el) < 2;
+              const pLabel = p.id === 'iso' ? t('viewIso') : p.id === 'xy' ? t('viewXY') : p.id === 'xz' ? t('viewXZ') : t('viewYZ');
               return (
                 <button
                   key={p.id}
@@ -386,7 +389,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
                   className={`segmented-btn ${active ? 'active' : ''}`}
                   onClick={() => onChange({ azimuth: p.az, elevation: p.el, panScreenX: 0, panScreenY: 0 })}
                 >
-                  {p.label}
+                  {pLabel}
                 </button>
               );
             })}
@@ -394,7 +397,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
 
           <div className="inline-grid-2">
             <div className="field-group">
-              <span className="field-label tnum">方位角 {Math.round(state.azimuth)}°</span>
+              <span className="field-label tnum">{t('azimuth', { v: Math.round(state.azimuth) })}</span>
               <input
                 type="range"
                 min={-180}
@@ -406,7 +409,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
               />
             </div>
             <div className="field-group">
-              <span className="field-label tnum">俯仰角 {Math.round(state.elevation)}°</span>
+              <span className="field-label tnum">{t('elevation', { v: Math.round(state.elevation) })}</span>
               <input
                 type="range"
                 min={-89}
@@ -418,7 +421,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
               />
             </div>
             <div className="field-group">
-              <span className="field-label tnum">镜头远近 {(state.zoom || 1).toFixed(2)}×</span>
+              <span className="field-label tnum">{t('zoomLabel', { v: (state.zoom || 1).toFixed(2) })}</span>
               <input
                 type="range"
                 min={0.35}
@@ -431,7 +434,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
             </div>
             {evalCheck?.isInfinite && (
               <div className="field-group">
-                <span className="field-label tnum">定义域半径 ±{fmtSci(state.viewSpan ?? 10, 3)}</span>
+                <span className="field-label tnum">{t('domainRadius', { v: fmtSci(state.viewSpan ?? 10, 3) })}</span>
                 <input
                   type="range"
                   min={Math.log10(0.5)}
@@ -450,7 +453,7 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
               <SpringSwitch
                 checked={Boolean(state.wheelZoomDomain)}
                 onChange={(v) => onChange({ wheelZoomDomain: v })}
-                label="滚轮联动扩展定义域（默认仅缩放镜头，Alt+滚轮也可扩域）"
+                label={t('wheelZoomDomain')}
               />
             </div>
           )}
@@ -459,13 +462,13 @@ export const Field3DPanel: React.FC<Field3DPanelProps> = ({
         evalCheck?.isInfinite && (
           <section className="panel-card">
             <div className="field-label" style={{ marginBottom: 4 }}>
-              <span className="tnum">定义域半径 ±{fmtSci(state.viewSpan ?? 10, 3)}</span>
+              <span className="tnum">{t('domainRadius', { v: fmtSci(state.viewSpan ?? 10, 3) })}</span>
               <button
                 type="button"
                 className="mode-switch-chip"
                 onClick={() => onChange({ panX: 0, panY: 0, viewSpan: 10 })}
               >
-                <IconReset size={11} /> 复位
+                <IconReset size={11} /> {t('resetShort')}
               </button>
             </div>
             <input

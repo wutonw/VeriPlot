@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SERIES_PALETTE } from '../engine/presets';
+import { useI18n } from '../i18n';
 import { IconPlus } from './Icons';
 
 const PRESET_SWATCHES = [
@@ -47,9 +48,11 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
   onSaveCustomColor,
   onRemoveCustomColor,
   size = 15,
-  title = '自定义颜色',
+  title,
   align = 'left',
 }) => {
+  const { t } = useI18n();
+  const resolvedTitle = title ?? t('customColorDefault');
   const [open, setOpen] = useState(false);
   const [hexDraft, setHexDraft] = useState(color);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -85,8 +88,8 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
         className="color-swatch"
         style={{ width: size, height: size, background: color }}
         onClick={() => setOpen((v) => !v)}
-        title={title}
-        aria-label={title}
+        title={resolvedTitle}
+        aria-label={resolvedTitle}
       />
 
       {open && (
@@ -94,7 +97,7 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
           className="palette-popover"
           style={align === 'right' ? { right: 0, left: 'auto' } : { left: 0 }}
         >
-          <div className="palette-section-title">科研色板</div>
+          <div className="palette-section-title">{t('sciPalette')}</div>
           <div className="palette-grid">
             {PRESET_SWATCHES.map((c) => (
               <button
@@ -117,10 +120,10 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
           </div>
 
           <div className="palette-section-title" style={{ marginTop: 8 }}>
-            自定义取色
+            {t('customPick')}
           </div>
           <div className="palette-custom-row">
-            <label className="native-color-btn" title="打开系统取色盘">
+            <label className="native-color-btn" title={t('systemPickerTitle')}>
               <span className="native-color-preview" style={{ background: normalizedCurrent }} />
               <input
                 type="color"
@@ -143,18 +146,18 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
               style={{ padding: '4px 8px', fontSize: 11.5, whiteSpace: 'nowrap' }}
               disabled={alreadySaved}
               onClick={() => onSaveCustomColor(normalizedCurrent)}
-              title="将当前颜色永久保存到我的色板"
+              title={t('saveColorTitle')}
             >
               <IconPlus size={11} />
-              <span>{alreadySaved ? '已存' : '收藏'}</span>
+              <span>{alreadySaved ? t('savedShort') : t('saveShort')}</span>
             </button>
           </div>
 
           {customPalette.length > 0 && (
             <>
               <div className="palette-section-title" style={{ marginTop: 8 }}>
-                <span>已保存色板</span>
-                <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>右键移除</span>
+                <span>{t('savedPalette')}</span>
+                <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>{t('rightClickRemove')}</span>
               </div>
               <div className="palette-grid">
                 {customPalette.map((c) => (
@@ -176,7 +179,7 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
                       e.preventDefault();
                       onRemoveCustomColor(c);
                     }}
-                    title={`${c}（左键选用 · 右键删除）`}
+                    title={t('savedSwatchTitle', { c })}
                   />
                 ))}
               </div>

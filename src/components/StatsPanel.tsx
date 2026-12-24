@@ -5,6 +5,7 @@ import { fmtSci, parseSeriesWithConstants } from '../engine/math';
 import { pickNextSeriesIdentity, SERIES_PALETTE } from '../engine/presets';
 import { LatexMath, SpringSwitch } from './Primitives';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { useI18n } from '../i18n';
 import { IconAlert, IconPlus, IconTrash } from './Icons';
 
 interface StatsPanelProps {
@@ -22,6 +23,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
   onSaveCustomColor,
   onRemoveCustomColor,
 }) => {
+  const { t } = useI18n();
   const hist = useMemo(() => (state.kind === 'histogram' ? computeHistogram(state) : null), [state]);
 
   const updateBarSeries = (id: string, patch: Partial<BarGroupSeries>) => {
@@ -31,7 +33,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
   };
 
   const addBarSeries = () => {
-    const idInfo = pickNextSeriesIdentity(state.barSeries, '数据组');
+    const idInfo = pickNextSeriesIdentity(state.barSeries, t('groupPrefix'));
     onChange({
       barSeries: [
         ...state.barSeries,
@@ -57,7 +59,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
     const len = Math.max(vals.length, cats.length);
     return Array.from({ length: len }, (_, i) => ({
       idx: i,
-      label: cats[i] ?? `分项 ${i + 1}`,
+      label: cats[i] ?? t('sliceFallback', { n: i + 1 }),
       color: state.pieColors?.[i] ?? SERIES_PALETTE[i % SERIES_PALETTE.length],
     }));
   }, [state.kind, state.pieValuesText, state.categoriesText, state.pieColors]);
@@ -75,9 +77,9 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
         <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
           {(
             [
-              { id: 'bar', label: '柱状图' },
-              { id: 'histogram', label: '直方图/正态' },
-              { id: 'pie', label: '饼图/环形图' },
+              { id: 'bar', label: t('statsBar') },
+              { id: 'histogram', label: t('statsHist') },
+              { id: 'pie', label: t('statsPie') },
             ] as Array<{ id: StatsChartKind; label: string }>
           ).map((k) => (
             <button
@@ -94,11 +96,11 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
         {state.kind !== 'pie' && (
           <div className="axis-row" style={{ marginTop: 9 }}>
             <div className="field-group">
-              <span className="field-label">X 轴标签</span>
+              <span className="field-label">{t('axisX')}</span>
               <input value={state.xLabel} onChange={(e) => onChange({ xLabel: e.target.value })} />
             </div>
             <div className="field-group">
-              <span className="field-label">Y 轴标签</span>
+              <span className="field-label">{t('axisY')}</span>
               <input value={state.yLabel} onChange={(e) => onChange({ yLabel: e.target.value })} />
             </div>
           </div>
@@ -109,18 +111,18 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
         <>
           <section className="panel-card">
             <div className="field-group">
-              <span className="field-label">类别名称（逗号分隔）</span>
+              <span className="field-label">{t('categoriesLabel')}</span>
               <input
                 value={state.categoriesText}
                 onChange={(e) => onChange({ categoriesText: e.target.value })}
-                placeholder="样品 A, 样品 B, 样品 C"
+                placeholder={t('categoriesPlaceholder')}
               />
             </div>
             <div style={{ marginTop: 8 }}>
               <SpringSwitch
                 checked={state.barShowValues}
                 onChange={(v) => onChange({ barShowValues: v })}
-                label="柱顶标注数值"
+                label={t('barShowValues')}
               />
             </div>
           </section>
@@ -134,7 +136,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                   onChange={(c) => updateBarSeries(series.id, { color: c })}
                   onSaveCustomColor={onSaveCustomColor}
                   onRemoveCustomColor={onRemoveCustomColor}
-                  title="自定义柱体颜色"
+                  title={t('customBarColor')}
                 />
                 <input
                   className="curve-name-input"
@@ -145,14 +147,14 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                   type="button"
                   className="btn-icon danger"
                   onClick={() => removeBarSeries(series.id)}
-                  title="删除分组"
+                  title={t('deleteGroup')}
                 >
                   <IconTrash size={14} />
                 </button>
               </div>
               <div className="data-inputs">
                 <div className="data-line-row">
-                  <span className="axis-tag">数值</span>
+                  <span className="axis-tag">{t('valuesTag')}</span>
                   <input
                     className="data-input tnum"
                     value={series.valuesText}
@@ -166,7 +168,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                     className="data-input tnum"
                     value={series.errText}
                     onChange={(e) => updateBarSeries(series.id, { errText: e.target.value })}
-                    placeholder="误差棒（可选，单值或数组）"
+                    placeholder={t('errPlaceholderOpt')}
                   />
                 </div>
               </div>
@@ -175,7 +177,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
 
           <button type="button" className="btn-surface" style={{ justifyContent: 'center' }} onClick={addBarSeries}>
             <IconPlus size={14} />
-            <span>添加对比分组</span>
+            <span>{t('addBarGroup')}</span>
           </button>
         </>
       )}
@@ -184,9 +186,9 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
         <section className="panel-card">
           <div className="field-group">
             <span className="field-label">
-              <span>重复测量原始数据</span>
+              <span>{t('histRawData')}</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span>柱体颜色</span>
+                <span>{t('histBarColor')}</span>
                 <ColorPickerPopover
                   color={state.histColor}
                   customPalette={customPalette}
@@ -194,7 +196,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                   onSaveCustomColor={onSaveCustomColor}
                   onRemoveCustomColor={onRemoveCustomColor}
                   align="right"
-                  title="自定义直方图颜色"
+                  title={t('histColorTitle')}
                 />
               </span>
             </span>
@@ -203,7 +205,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
               className="mono"
               value={state.histDataText}
               onChange={(e) => onChange({ histDataText: e.target.value })}
-              placeholder="直接粘贴一列 Excel 测量数据..."
+              placeholder={t('histPlaceholder')}
               style={{ resize: 'vertical', lineHeight: 1.55 }}
             />
           </div>
@@ -211,7 +213,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
           <div className="inline-grid-2" style={{ marginTop: 9, alignItems: 'center' }}>
             <div className="field-group">
               <span className="field-label">
-                分箱数：{state.histBins === 0 ? '自动 (Sturges)' : `${state.histBins} 组`}
+                {state.histBins === 0 ? t('binsAuto') : t('binsCount', { n: state.histBins })}
               </span>
               <input
                 type="range"
@@ -226,7 +228,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
             <SpringSwitch
               checked={state.histShowNormal}
               onChange={(v) => onChange({ histShowNormal: v })}
-              label="叠加高斯曲线"
+              label={t('showNormal')}
             />
           </div>
 
@@ -247,7 +249,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                   <span className="r2-chip">
                     <LatexMath tex={`u_A = \\frac{s}{\\sqrt{N}} = ${fmtSci(hist.ua, 4)}`} />
                   </span>
-                  <span>样本量 N = {hist.values.length}</span>
+                  <span>{t('sampleSize', { n: hist.values.length })}</span>
                 </div>
               </div>
             )
@@ -259,15 +261,15 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
         <section className="panel-card">
           <div className="data-inputs">
             <div className="field-group">
-              <span className="field-label">分项名称（逗号分隔）</span>
+              <span className="field-label">{t('sliceNames')}</span>
               <input
                 value={state.categoriesText}
                 onChange={(e) => onChange({ categoriesText: e.target.value })}
-                placeholder="散热损失, 探头延迟, 仪表精度..."
+                placeholder={t('categoriesPlaceholder')}
               />
             </div>
             <div className="field-group">
-              <span className="field-label">对应数值（自动换算百分比）</span>
+              <span className="field-label">{t('sliceValues')}</span>
               <input
                 className="mono"
                 value={state.pieValuesText}
@@ -279,7 +281,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
 
           {pieSlices.length > 0 && (
             <div className="field-group" style={{ marginTop: 9 }}>
-              <span className="field-label">各扇区自定义配色</span>
+              <span className="field-label">{t('sliceColors')}</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 2 }}>
                 {pieSlices.map((sl) => (
                   <div
@@ -301,7 +303,7 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
                       onSaveCustomColor={onSaveCustomColor}
                       onRemoveCustomColor={onRemoveCustomColor}
                       size={13}
-                      title={`修改「${sl.label}」颜色`}
+                      title={t('editSliceColor', { name: sl.label })}
                     />
                     <span>{sl.label}</span>
                   </div>
@@ -314,12 +316,12 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({
             <SpringSwitch
               checked={state.pieDonut}
               onChange={(v) => onChange({ pieDonut: v })}
-              label="环形图模式"
+              label={t('donutMode')}
             />
             <SpringSwitch
               checked={state.pieShowPercent}
               onChange={(v) => onChange({ pieShowPercent: v })}
-              label="标注百分比"
+              label={t('showPercent')}
             />
           </div>
         </section>

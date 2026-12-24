@@ -61,6 +61,7 @@ import {
 } from './api/schema';
 import { attachDrawLogicAPI, type CameraPreset3D } from './api/runtime';
 import { SPRING_DRAG, stepSpring, useAutoResetFeedback } from './utils/spring';
+import { getExportPresetText, getPresetDisplay, useI18n, type Locale } from './i18n';
 import { PlotCanvas, renderPlot2DToCanvas } from './components/PlotCanvas';
 import { CurveCard } from './components/CurveCard';
 import { StatsPanel } from './components/StatsPanel';
@@ -153,10 +154,18 @@ function loadInitialState(): {
     // 忽略损坏缓存，回退至示例实验
   }
   // 首次启动进入干净专业空白工作台，不再强制塞入教学假数据
+  const isEnInit = (() => {
+    try {
+      const saved = localStorage.getItem('veriplot_locale_v1');
+      if (saved === 'en') return true;
+      if (saved === 'zh') return false;
+    } catch { /* ignore */ }
+    return typeof navigator !== 'undefined' && !navigator.language.toLowerCase().startsWith('zh');
+  })();
   return {
     appMode: '2d',
     config: { ...DEFAULT_CONFIG },
-    curves: [createEmptyCurve(0, { name: '数据 1' })],
+    curves: [createEmptyCurve(0, { name: isEnInit ? 'Data 1' : '数据 1' })],
     statsState: DEFAULT_STATS_STATE,
     field3dState: DEFAULT_FIELD3D_STATE,
     theme: 'light',
@@ -166,6 +175,29 @@ function loadInitialState(): {
 }
 
 export const App: React.FC = () => {
+  const { locale, needsInitialPick, toggleLocale, confirmInitialLocale, t } = useI18n();
+  const [langDraft, setLangDraft] = useState<Locale>(locale);
+  const syncDefaultCurveName = (nextLoc: Locale) => {
+    setCurves((prev) =>
+      prev.length === 1 && !prev[0].xText.trim() && !prev[0].yText.trim()
+        ? prev[0].name === '数据 1' && nextLoc === 'en'
+          ? [{ ...prev[0], name: 'Data 1' }]
+          : prev[0].name === 'Data 1' && nextLoc === 'zh'
+            ? [{ ...prev[0], name: '数据 1' }]
+            : prev
+        : prev
+    );
+  };
+  const handleToggleLocale = () => {
+    const next: Locale = locale === 'zh' ? 'en' : 'zh';
+    toggleLocale();
+    syncDefaultCurveName(next);
+  };
+  const handleConfirmInitialLocale = (chosen: Locale) => {
+    confirmInitialLocale(chosen);
+    syncDefaultCurveName(chosen);
+  };
+
   const initial = useMemo(() => loadInitialState(), []);
   const [appMode, setAppMode] = useState<AppMode>(initial.appMode);
   const [theme, setTheme] = useState<ThemeMode>(initial.theme);
@@ -178,13 +210,13 @@ export const App: React.FC = () => {
   const handleSaveCustomColor = (hex: string) => {
     const norm = hex.toLowerCase();
     setCustomPalette((prev) => (prev.includes(norm) ? prev : [...prev.slice(-15), norm]));
-    notify(`已收藏自定义颜色 ${norm}`);
+    notify(t('toastSavedColor', { c: norm }));
   };
 
   const handleRemoveCustomColor = (hex: string) => {
     const norm = hex.toLowerCase();
     setCustomPalette((prev) => prev.filter((c) => c !== norm));
-    notify(`已移除收藏色 ${norm}`);
+    notify(t('toastRemovedColor', { c: norm }));
   };
 
   const [viewportOverride, setViewportOverride] = useState<Viewport | null>(null);
@@ -253,21 +285,21 @@ export const App: React.FC = () => {
         fontScale: p.fontScale,
         autoSave: p.autoSave,
       }));
-      setCurves([createEmptyCurve(0, { name: '曲线 1' })]);
+      setCurves([createEmptyCurve(0, { name: `${t('curvePrefix')} 1` })]);
       setViewportOverride(null);
       setCursorReadout(null);
       setAnnPos('');
       setAnnLabel('');
-      notify('已清空并重置二维图表', true);
+      notify(t('toastReset2d'), true);
     } else if (appMode === 'stats') {
       setUndoResetSnapshot({ mode: 'stats', statsState });
       setStatsState((p) => ({ ...DEFAULT_STATS_STATE, kind: p.kind }));
-      notify('已清空并重置统计图表', true);
+      notify(t('toastResetStats'), true);
     } else {
       setUndoResetSnapshot({ mode: '3d', field3dState });
       setField3dState((p) => ({ ...DEFAULT_FIELD3D_STATE, kind: p.kind, exprZ: '' }));
       setField3dCursorReadout(null);
-      notify('已清空并重置三维 / 场图', true);
+      notify(t('toastReset3d'), true);
     }
   };
 
@@ -286,7 +318,7 @@ export const App: React.FC = () => {
       setField3dState(undoResetSnapshot.field3dState);
     }
     setUndoResetSnapshot(null);
-    notify('已撤销重置，恢复刚才内容');
+    notify(t('toastUndoReset'));
   };
 
   useEffect(() => {
@@ -716,16 +748,16 @@ export const App: React.FC = () => {
               notify(norm.error);
             }
           } catch {
-            notify(`无法解析文件：${filename}`);
+            notify(t('toastFileUnreadable', { file: filename }));
           }
         };
-        applyDoc(task.filename, task.content, '已载入：');
+        applyDoc(task.filename, task.content, t('toastOpenedProject'));
         // 零端口热重载：AI 改写该 JSON 文件后 0.7s 内自动同步刷新画布
         watchTimer = window.setInterval(async () => {
           if (cancelled) return;
           const upd = await desktopPollWatchedFile();
           if (upd && !cancelled) {
-            applyDoc(upd.filename, upd.content, '已热重载：');
+            applyDoc(upd.filename, upd.content, t('toastHotReloaded'));
           }
         }, 700);
         return;
@@ -984,7 +1016,7 @@ export const App: React.FC = () => {
       const targetColor = patch.color.trim().toLowerCase();
       const dup = curves.find((c) => c.id !== id && c.color.trim().toLowerCase() === targetColor);
       if (dup) {
-        notify(`提示：该颜色与「${dup.name || '未命名曲线'}」相同`);
+        notify(t('toastDupColor', { name: dup.name || t('unnamedCurve') }));
       }
     }
     setCurves((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -992,16 +1024,16 @@ export const App: React.FC = () => {
 
   const addCurve = () =>
     setCurves((prev) => {
-      const id = pickNextSeriesIdentity(prev, '曲线');
+      const id = pickNextSeriesIdentity(prev, t('curvePrefix'));
       return [...prev, createEmptyCurve(prev.length, id)];
     });
 
   const addFormulaCurve = () => {
     setCurves((prev) => {
-      const id = pickNextSeriesIdentity(prev, '模型');
+      const id = pickNextSeriesIdentity(prev, t('modelPrefix'));
       return [...prev, createFormulaCurve(prev.length, id)];
     });
-    notify('已添加公式仿真曲线，支持 sin / cos / exp / log10 / sinc');
+    notify(t('toastFormulaAdded'));
   };
 
   const deleteCurve = (id: string) => {
@@ -1165,19 +1197,19 @@ export const App: React.FC = () => {
       const blob = await renderCurrentPngBlob(1200, 800, 2.5);
       if (isTauriDesktop()) {
         await desktopCopyPng(blob);
-        notify('高清图表已写入系统剪贴板，可直接 Ctrl+V 粘贴到 Word');
+        notify(t('toastCopiedClipboard'));
         return;
       }
       if (navigator.clipboard && 'ClipboardItem' in window) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        notify('高清图表已复制到剪贴板，可直接粘贴到 Word');
+        notify(t('toastCopiedClipboard'));
         return;
       }
-      triggerBrowserDownload(blob, `${activeTitle || '画个图吧'}.png`);
-      notify('已保存高清 PNG 图片');
+      triggerBrowserDownload(blob, `${activeTitle || 'veriplot'}.png`);
+      notify(t('toastSavedPng'));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '未知错误';
-      notify(`复制图片失败：${msg}`);
+      const msg = err instanceof Error ? err.message : 'error';
+      notify(t('toastCopyFailed', { msg }));
     }
   };
 
@@ -1204,9 +1236,9 @@ export const App: React.FC = () => {
       } else {
         triggerBrowserDownload(blob, filename);
       }
-      notify(`已导出 ${label} · ${printDpi} DPI`);
+      notify(t('toastExportedRaster', { label, dpi: printDpi }));
     } catch (err) {
-      notify(`导出 ${label} 失败：${err instanceof Error ? err.message : '未知错误'}`);
+      notify(t('toastExportFailed', { label, msg: err instanceof Error ? err.message : 'error' }));
     }
   };
 
@@ -1218,16 +1250,16 @@ export const App: React.FC = () => {
       const svg = sizeSvg(buildCurrentSvg(sz.width, sz.height, printScale),
         printLayout(config.exportPreset, { ...sz, format: 'svg', scale: printScale, dpi: printDpi }));
       if (isTauriDesktop()) {
-        const saved = await desktopSaveText(filename, 'SVG 矢量图', 'svg', svg);
-        if (saved) notify('已保存SVG');
+        const saved = await desktopSaveText(filename, 'SVG Vector', 'svg', svg);
+        if (saved) notify(t('toastSavedSvg'));
         return;
       }
       const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
       triggerBrowserDownload(blob, filename);
-      notify('已导出SVG');
+      notify(t('toastExportedSvg'));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '未知错误';
-      notify(`导出 SVG 失败：${msg}`);
+      const msg = err instanceof Error ? err.message : 'error';
+      notify(t('toastExportSvgFailed', { msg }));
     }
   };
 
@@ -1240,13 +1272,13 @@ export const App: React.FC = () => {
     );
     setExportOpen(false);
     if (isTauriDesktop()) {
-      const saved = await desktopSaveText(filename, '画个图吧工程文件', 'json', payload);
-      if (saved) notify('已保存本地工程文件');
+      const saved = await desktopSaveText(filename, 'VeriPlot Project', 'json', payload);
+      if (saved) notify(t('toastSavedProject'));
       return;
     }
     const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
     triggerBrowserDownload(blob, filename);
-    notify('已保存工程文件');
+    notify(t('toastSavedProject'));
   };
 
   const parseAndLoadProjectText = (filename: string, rawText: string) => {
@@ -1260,7 +1292,7 @@ export const App: React.FC = () => {
         field3dState,
       });
       if (!norm.ok) {
-        notify(norm.error ?? '工程文件格式无法识别，请确认是 JSON 文件');
+        notify(norm.error ?? t('toastInvalidProject'));
         return;
       }
       setAppMode(norm.appMode);
@@ -1272,13 +1304,11 @@ export const App: React.FC = () => {
       setViewportOverride(null);
       const label =
         norm.source === 'api-v1'
-          ? `已执行 veriplot/v1 指令：${filename}`
-          : norm.source === 'legacy-v1'
-            ? '已兼容导入旧版 state.json 数据'
-            : `已载入工程：${filename}`;
+          ? `${t('toastExecutedSpec')}${filename}`
+          : `${t('toastOpenedProject')}${filename}`;
       notify(label);
     } catch {
-      notify('工程文件格式无法识别，请确认是 JSON 文件');
+      notify(t('toastInvalidProject'));
     }
   };
 
@@ -1308,7 +1338,7 @@ export const App: React.FC = () => {
         field3dState,
       });
       if (!norm.ok) {
-        setApiError(norm.error ?? '无法解析 JSON');
+        setApiError(norm.error ?? t('toastApiParseErr'));
         return;
       }
       setAppMode(norm.appMode);
@@ -1320,9 +1350,9 @@ export const App: React.FC = () => {
       setViewportOverride(null);
       setApiError(null);
       setApiModalOpen(false);
-      notify('已按 JSON 指令更新画布');
+      notify(t('toastApiApplied'));
     } catch (err) {
-      setApiError(err instanceof Error ? `JSON 语法错误：${err.message}` : 'JSON 语法错误');
+      setApiError(t('toastJsonSyntaxErr', { msg: err instanceof Error ? err.message : '' }));
     }
   };
 
@@ -1349,7 +1379,7 @@ export const App: React.FC = () => {
   const applyImportedCsv = (filename: string, rawText: string) => {
     const parsed = parseCsvTable(rawText);
     if (parsed.error || parsed.series.length === 0) {
-      notify(parsed.error ?? 'CSV 导入失败');
+      notify(parsed.error ?? t('toastCsvFailed'));
       return;
     }
     const xText = formatArrayToText(parsed.x);
@@ -1371,7 +1401,7 @@ export const App: React.FC = () => {
     }));
     setCurves(importedCurves);
     setViewportOverride(null);
-    notify(`已导入 ${filename}：${importedCurves.length} 条曲线 × ${parsed.x.length} 点`);
+    notify(t('toastCsvImported', { file: filename, curves: importedCurves.length, pts: parsed.x.length }));
   };
 
   const handleImportCsvTrigger = async () => {
@@ -1395,7 +1425,7 @@ export const App: React.FC = () => {
   const handleAddAnnotation = () => {
     const num = Number(annPos);
     if (!Number.isFinite(num)) {
-      notify('请输入有效的参考线位置数值');
+      notify(t('toastInvalidAnnPos'));
       return;
     }
     const nextAnn: PlotAnnotation = {
@@ -1421,15 +1451,15 @@ export const App: React.FC = () => {
         <div className="topbar-left">
           <div className="brand-mark">
             <span className="brand-dot" />
-            <span>画个图吧</span>
+            <span>{t('brandName')}</span>
           </div>
 
-          <div className="segmented" role="tablist" aria-label="图表工作模式">
+          <div className="segmented" role="tablist" aria-label={t('modeAria')}>
             {(
               [
-                { id: '2d', label: '二维实验' },
-                { id: 'stats', label: '统计图表' },
-                { id: '3d', label: '三维与场图' },
+                { id: '2d', label: t('mode2d') },
+                { id: 'stats', label: t('modeStats') },
+                { id: '3d', label: t('mode3d') },
               ] as Array<{ id: AppMode; label: string }>
             ).map((m) => (
               <button
@@ -1453,18 +1483,28 @@ export const App: React.FC = () => {
             className="title-input"
             value={activeTitle}
             onChange={(e) => setActiveTitle(e.target.value)}
-            placeholder="输入图表标题..."
-            aria-label="图表标题"
+            placeholder={t('titlePlaceholder')}
+            aria-label={t('titleAria')}
           />
         </div>
 
         <div className="topbar-actions">
           <button
             type="button"
+            className="lang-toggle-btn"
+            onClick={handleToggleLocale}
+            title={t('langSwitchTitle')}
+            aria-label={t('langSwitchTitle')}
+          >
+            {t('langSwitchLabel')}
+          </button>
+
+          <button
+            type="button"
             className="btn-icon"
-            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-            title={theme === 'light' ? '切换暗色光学台主题' : '切换浅色科研纸主题'}
-            aria-label="切换明暗主题"
+            onClick={() => setTheme((tMode) => (tMode === 'light' ? 'dark' : 'light'))}
+            title={theme === 'light' ? t('themeToDark') : t('themeToLight')}
+            aria-label={t('themeAria')}
           >
             {theme === 'light' ? <IconMoon size={16} /> : <IconSun size={16} />}
           </button>
@@ -1472,9 +1512,9 @@ export const App: React.FC = () => {
           <FeedbackActionButton
             className="btn-surface"
             icon={<IconCopy size={14} />}
-            label="复制图片"
-            doneLabel="已复制"
-            title="复制高清 PNG 到系统剪贴板"
+            label={t('copyImage')}
+            doneLabel={t('copied')}
+            title={t('copyImageTitle')}
             onAction={handleCopyPng}
           />
 
@@ -1485,29 +1525,32 @@ export const App: React.FC = () => {
               onClick={() => setExportOpen((v) => !v)}
             >
               <IconDownload size={14} />
-              <span>导出</span>
+              <span>{t('export')}</span>
               <IconChevronDown size={13} className={`chevron ${exportOpen ? 'open' : ''}`} />
             </button>
 
             {exportOpen && (
-              <div className="menu-popover" style={{ minWidth: 248, maxHeight: 'calc(100vh - 90px)', overflowY: 'auto' }} onMouseLeave={() => setExportOpen(false)}>
+              <div className="menu-popover" style={{ minWidth: 256, maxHeight: 'calc(100vh - 90px)', overflowY: 'auto' }} onMouseLeave={() => setExportOpen(false)}>
                 <div style={{ padding: '4px 8px 6px' }}>
                   <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 4 }}>
-                    期刊画幅尺寸
+                    {t('journalSize')}
                   </div>
                   <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 2 }}>
-                    {(Object.keys(EXPORT_PRESETS) as ExportPresetId[]).map((pid) => (
-                      <button
-                        key={pid}
-                        type="button"
-                        className={`segmented-btn ${(config.exportPreset ?? 'standard') === pid ? 'active' : ''}`}
-                        onClick={() => setConfig((p) => ({ ...p, exportPreset: pid }))}
-                        title={EXPORT_PRESETS[pid].desc}
-                        style={{ fontSize: 11.5 }}
-                      >
-                        {EXPORT_PRESETS[pid].label}
-                      </button>
-                    ))}
+                    {(Object.keys(EXPORT_PRESETS) as ExportPresetId[]).map((pid) => {
+                      const pt = getExportPresetText(pid, locale);
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          className={`segmented-btn ${(config.exportPreset ?? 'standard') === pid ? 'active' : ''}`}
+                          onClick={() => setConfig((p) => ({ ...p, exportPreset: pid }))}
+                          title={pt.desc}
+                          style={{ fontSize: 11.5 }}
+                        >
+                          {pt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <div style={{ padding: '2px 8px 6px' }}>
@@ -1525,36 +1568,36 @@ export const App: React.FC = () => {
                   {isTauriDesktop() && (
                     <label className="menu-item-desc" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7 }}>
                       <input type="checkbox" checked={printGray} onChange={(e) => setPrintGray(e.target.checked)} />
-                      PNG / TIFF 使用单通道灰度
+                      {t('grayToggle')}
                     </label>
                   )}
                 </div>
                 <button type="button" className="menu-item" onClick={() => handleExportRaster(false)}>
-                  <span className="menu-item-row"><IconImage size={14} /> 导出 PNG</span>
+                  <span className="menu-item-row"><IconImage size={14} /> {t('exportPng')}</span>
                 </button>
                 {isTauriDesktop() && (
                   <button type="button" className="menu-item" onClick={() => handleExportRaster(true)}>
-                    <span className="menu-item-row"><IconImage size={14} /> 导出 TIFF</span>
-                    <span className="menu-item-desc">LZW 无损压缩 · {printGray ? '8 位灰度' : '8 位 RGB'}</span>
+                    <span className="menu-item-row"><IconImage size={14} /> {t('exportTiff')}</span>
+                    <span className="menu-item-desc">{printGray ? t('exportTiffDescGray') : t('exportTiffDescRgb')}</span>
                   </button>
                 )}
                 <button type="button" className="menu-item" onClick={handleExportSvg}>
                   <span className="menu-item-row">
-                    <IconDownload size={14} /> 导出SVG
+                    <IconDownload size={14} /> {t('exportSvg')}
                   </span>
-                  <span className="menu-item-desc">可编辑文字 · 曲面和热图可能嵌入位图</span>
+                  <span className="menu-item-desc">{t('exportSvgDesc')}</span>
                 </button>
                 <button type="button" className="menu-item" onClick={handleExportJson}>
-                  <span className="menu-item-row">保存工程文件 (.json)</span>
-                  <span className="menu-item-desc">保留全部模式数据、拟合参数与视角</span>
+                  <span className="menu-item-row">{t('saveProject')}</span>
+                  <span className="menu-item-desc">{t('saveProjectDesc')}</span>
                 </button>
                 <button type="button" className="menu-item" onClick={handleOpenProjectTrigger}>
-                  <span className="menu-item-row">导入工程 / 旧版 state.json</span>
-                  <span className="menu-item-desc">兼容读取旧版存档或 veriplot/v1 JSON</span>
+                  <span className="menu-item-row">{t('importProject')}</span>
+                  <span className="menu-item-desc">{t('importProjectDesc')}</span>
                 </button>
                 <button type="button" className="menu-item" onClick={openApiModal}>
-                  <span className="menu-item-row">API / JSON 指令…</span>
-                  <span className="menu-item-desc">复制或粘贴 veriplot/v1 给 AI / CLI 调用</span>
+                  <span className="menu-item-row">{t('apiItem')}</span>
+                  <span className="menu-item-desc">{t('apiItemDesc')}</span>
                 </button>
               </div>
             )}
@@ -1578,32 +1621,32 @@ export const App: React.FC = () => {
                 <section className="panel-card">
                   <div className="axis-row">
                     <div className="field-group">
-                      <span className="field-label">{isPolar ? '极角标签 θ' : 'X 轴标签'}</span>
+                      <span className="field-label">{isPolar ? t('axisTheta') : t('axisX')}</span>
                       <input
                         value={config.xLabel}
                         onChange={(e) => setConfig((p) => ({ ...p, xLabel: e.target.value }))}
-                        placeholder="如：距离 $r$ (cm)"
+                        placeholder={t('axisXPlaceholder')}
                       />
                     </div>
                     <div className="field-group">
-                      <span className="field-label">{isPolar ? '极径标签 ρ' : 'Y 轴标签'}</span>
+                      <span className="field-label">{isPolar ? t('axisRho') : t('axisY')}</span>
                       <input
                         value={config.yLabel}
                         onChange={(e) => setConfig((p) => ({ ...p, yLabel: e.target.value }))}
-                        placeholder="如：电压 $U$ (V)"
+                        placeholder={t('axisYPlaceholder')}
                       />
                     </div>
                   </div>
 
                   <div className="coord-bar">
-                    <div className="segmented" role="group" aria-label="坐标系切换">
+                    <div className="segmented" role="group" aria-label={t('coordAria')}>
                       {(
                         [
-                          { id: 'cartesian', label: '直角' },
-                          { id: 'log-x', label: '半对X' },
-                          { id: 'log-y', label: '半对Y' },
-                          { id: 'log-xy', label: '双对数' },
-                          { id: 'polar', label: '极坐标' },
+                          { id: 'cartesian', label: t('coordCartesian') },
+                          { id: 'log-x', label: t('coordLogX') },
+                          { id: 'log-y', label: t('coordLogY') },
+                          { id: 'log-xy', label: t('coordLogXY') },
+                          { id: 'polar', label: t('coordPolar') },
                         ] as Array<{ id: CoordMode; label: string }>
                       ).map((m) => (
                         <button
@@ -1627,7 +1670,7 @@ export const App: React.FC = () => {
                       aria-expanded={axisDrawerOpen}
                     >
                       <IconSliders size={13} />
-                      <span>轴设置</span>
+                      <span>{t('axisSettings')}</span>
                       <IconChevronDown size={13} className={`chevron ${axisDrawerOpen ? 'open' : ''}`} />
                     </button>
                   </div>
@@ -1636,7 +1679,7 @@ export const App: React.FC = () => {
                     <div className="drawer-content">
                       <div className="inline-grid-2">
                         <div className="field-group">
-                          <span className="field-label">{isPolar ? '角范围（自动）' : 'X 范围（最小, 最大）'}</span>
+                          <span className="field-label">{isPolar ? t('angleRangeAuto') : t('xRangeLabel')}</span>
                           <input
                             className="mono"
                             disabled={isPolar}
@@ -1645,11 +1688,11 @@ export const App: React.FC = () => {
                               setConfig((p) => ({ ...p, xRange: e.target.value }));
                               setViewportOverride(null);
                             }}
-                            placeholder="留空自动，如 0, 2p"
+                            placeholder={t('xRangePlaceholder')}
                           />
                         </div>
                         <div className="field-group">
-                          <span className="field-label">{isPolar ? '最大半径（0, R）' : 'Y 范围（最小, 最大）'}</span>
+                          <span className="field-label">{isPolar ? t('maxRadiusLabel') : t('yRangeLabel')}</span>
                           <input
                             className="mono"
                             value={config.yRange}
@@ -1657,7 +1700,7 @@ export const App: React.FC = () => {
                               setConfig((p) => ({ ...p, yRange: e.target.value }));
                               setViewportOverride(null);
                             }}
-                            placeholder="留空自动"
+                            placeholder={t('autoPlaceholder')}
                           />
                         </div>
                       </div>
@@ -1665,7 +1708,7 @@ export const App: React.FC = () => {
                       {isLogAny && (
                         <div className="inline-grid-2">
                           <div className="field-group">
-                            <span className="field-label">对数底数（10 / e / 2）</span>
+                            <span className="field-label">{t('logBaseLabel')}</span>
                             <input
                               className="mono"
                               value={config.logBase}
@@ -1674,7 +1717,7 @@ export const App: React.FC = () => {
                             />
                           </div>
                           <div className="field-group">
-                            <span className="field-label">仅 Y 轴对数</span>
+                            <span className="field-label">{t('yOnlyLogLabel')}</span>
                             <button
                               type="button"
                               className={`fit-pill ${config.coordMode === 'log-y' ? 'active' : ''}`}
@@ -1687,7 +1730,7 @@ export const App: React.FC = () => {
                                 setViewportOverride(null);
                               }}
                             >
-                              {config.coordMode === 'log-y' ? '已启用 Y 对数' : '切为 Y 对数'}
+                              {config.coordMode === 'log-y' ? t('yLogOn') : t('yLogOff')}
                             </button>
                           </div>
                         </div>
@@ -1696,15 +1739,15 @@ export const App: React.FC = () => {
                       {!isPolar && (
                         <div className="inline-grid-2">
                           <div className="field-group">
-                            <span className="field-label">右 Y 轴标签</span>
+                            <span className="field-label">{t('y2Label')}</span>
                             <input
                               value={config.y2Label ?? ''}
                               onChange={(e) => setConfig((p) => ({ ...p, y2Label: e.target.value }))}
-                              placeholder="如：相位 $\\varphi$ (°)"
+                              placeholder={t('y2Placeholder')}
                             />
                           </div>
                           <div className="field-group">
-                            <span className="field-label">右 Y 范围</span>
+                            <span className="field-label">{t('y2Range')}</span>
                             <input
                               className="mono"
                               value={config.y2Range ?? ''}
@@ -1712,7 +1755,7 @@ export const App: React.FC = () => {
                                 setConfig((p) => ({ ...p, y2Range: e.target.value }));
                                 setViewportOverride(null);
                               }}
-                              placeholder="留空自动"
+                              placeholder={t('autoPlaceholder')}
                             />
                           </div>
                         </div>
@@ -1721,15 +1764,15 @@ export const App: React.FC = () => {
                       {!isPolar && (
                         <div className="inline-grid-2">
                           <div className="field-group">
-                            <span className="field-label">图例位置</span>
+                            <span className="field-label">{t('legendPos')}</span>
                             <select
                               value={config.legendPos ?? 'top-right'}
                               onChange={(e) => setConfig((p) => ({ ...p, legendPos: e.target.value as LegendPosition }))}
                             >
-                              <option value="top-right">右上角</option>
-                              <option value="top-left">左上角</option>
-                              <option value="bottom-right">右下角</option>
-                              <option value="bottom-left">左下角</option>
+                              <option value="top-right">{t('posTopRight')}</option>
+                              <option value="top-left">{t('posTopLeft')}</option>
+                              <option value="bottom-right">{t('posBottomRight')}</option>
+                              <option value="bottom-left">{t('posBottomLeft')}</option>
                             </select>
                           </div>
                           <div className="field-group" style={{ justifyContent: 'flex-end' }}>
@@ -1737,12 +1780,12 @@ export const App: React.FC = () => {
                               <SpringSwitch
                                 checked={Boolean(config.invertX)}
                                 onChange={(v) => setConfig((p) => ({ ...p, invertX: v }))}
-                                label="反转 X"
+                                label={t('invertX')}
                               />
                               <SpringSwitch
                                 checked={Boolean(config.invertY)}
                                 onChange={(v) => setConfig((p) => ({ ...p, invertY: v }))}
-                                label="反转 Y"
+                                label={t('invertY')}
                               />
                             </div>
                           </div>
@@ -1751,31 +1794,31 @@ export const App: React.FC = () => {
 
                       {!isPolar && (
                         <div className="field-group">
-                          <span className="field-label">参考线 / 特征峰标注</span>
-                          <div style={{ display: 'grid', gridTemplateColumns: '64px 70px 1fr 48px', gap: 5 }}>
+                          <span className="field-label">{t('annotationsTitle')}</span>
+                          <div style={{ display: 'grid', gridTemplateColumns: '68px 70px 1fr 48px', gap: 5 }}>
                             <select
                               value={annType}
                               onChange={(e) => setAnnType(e.target.value as 'vline' | 'hline')}
                               style={{ padding: '4px 5px', fontSize: 12 }}
                             >
-                              <option value="vline">竖线</option>
-                              <option value="hline">横线</option>
+                              <option value="vline">{t('vline')}</option>
+                              <option value="hline">{t('hline')}</option>
                             </select>
                             <input
                               className="mono"
                               value={annPos}
                               onChange={(e) => setAnnPos(e.target.value)}
-                              placeholder="位置"
+                              placeholder={t('annPosPlaceholder')}
                               style={{ padding: '4px 6px', fontSize: 12 }}
                             />
                             <input
                               value={annLabel}
                               onChange={(e) => setAnnLabel(e.target.value)}
-                              placeholder="标签 (如 -3 dB)"
+                              placeholder={t('annLabelPlaceholder')}
                               style={{ padding: '4px 6px', fontSize: 12 }}
                             />
                             <button type="button" className="btn-surface" style={{ padding: '4px 6px', fontSize: 12, justifyContent: 'center' }} onClick={handleAddAnnotation}>
-                              添加
+                              {t('addBtn')}
                             </button>
                           </div>
                           {(config.annotations ?? []).length > 0 && (
@@ -1785,7 +1828,7 @@ export const App: React.FC = () => {
                                   key={a.id}
                                   type="button"
                                   className="mode-switch-chip"
-                                  title="点击删除此标注"
+                                  title={t('removeAnnTitle')}
                                   onClick={() =>
                                     setConfig((p) => ({
                                       ...p,
@@ -1805,27 +1848,27 @@ export const App: React.FC = () => {
                         <SpringSwitch
                           checked={config.showGrid}
                           onChange={(v) => setConfig((p) => ({ ...p, showGrid: v }))}
-                          label="显示网格线"
+                          label={t('showGrid')}
                         />
                         <SpringSwitch
                           checked={config.boxFrame}
                           onChange={(v) => setConfig((p) => ({ ...p, boxFrame: v }))}
-                          label="四边封闭刻度框"
+                          label={t('boxFrame')}
                         />
                         <SpringSwitch
                           checked={config.boldZeroAxis}
                           onChange={(v) => setConfig((p) => ({ ...p, boldZeroAxis: v }))}
-                          label="加粗零坐标轴"
+                          label={t('boldZeroAxis')}
                         />
                         <SpringSwitch
                           checked={config.showLegend}
                           onChange={(v) => setConfig((p) => ({ ...p, showLegend: v }))}
-                          label="显示图例"
+                          label={t('showLegend')}
                         />
                         <SpringSwitch
                           checked={config.autoSave}
                           onChange={(v) => setConfig((p) => ({ ...p, autoSave: v }))}
-                          label="自动保存状态"
+                          label={t('autoSave')}
                         />
                       </div>
                     </div>
@@ -1837,7 +1880,7 @@ export const App: React.FC = () => {
                     className="panel-card"
                     style={{ textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 12.5, padding: '18px 14px' }}
                   >
-                    当前无曲线，点击下方「+ 曲线 / + 公式 / CSV」开始
+                    {t('emptyCurves')}
                   </section>
                 ) : (
                   entries.map(({ curve, fit }) => (
@@ -1901,24 +1944,24 @@ export const App: React.FC = () => {
                   onClick={addCurve}
                 >
                   <IconPlus size={14} />
-                  <span>曲线</span>
+                  <span>{t('addCurve')}</span>
                 </button>
                 <button
                   type="button"
                   className="btn-surface"
                   style={{ flex: 1, justifyContent: 'center', padding: '7px 6px' }}
                   onClick={addFormulaCurve}
-                  title="添加解析函数或参数方程曲线"
+                  title={t('addFormulaTitle')}
                 >
                   <IconPlus size={14} />
-                  <span>公式</span>
+                  <span>{t('addFormula')}</span>
                 </button>
                 <button
                   type="button"
                   className="btn-surface"
                   style={{ flex: 1, justifyContent: 'center', padding: '7px 6px' }}
                   onClick={handleImportCsvTrigger}
-                  title="导入 CSV / TSV / TXT / DAT 多列仪器数据"
+                  title={t('importCsvTitle')}
                 >
                   <IconDownload size={13} />
                   <span>CSV</span>
@@ -1926,7 +1969,7 @@ export const App: React.FC = () => {
               </>
             ) : (
               <span style={{ flex: 1, fontSize: 12, color: 'var(--text-tertiary)', paddingLeft: 4 }}>
-                {appMode === 'stats' ? '统计图支持 PNG、TIFF 和 SVG' : 'WebGL 顺滑三维 · 老核显自动兜底'}
+                {appMode === 'stats' ? t('statsFooterHint') : t('field3dFooterHint')}
               </span>
             )}
 
@@ -1937,61 +1980,70 @@ export const App: React.FC = () => {
                 onClick={() => setPresetsOpen((v) => !v)}
               >
                 <IconSpark size={14} />
-                <span>模板</span>
+                <span>{t('templates')}</span>
               </button>
 
               {presetsOpen && (
                 <div className="menu-popover up" onMouseLeave={() => setPresetsOpen(false)}>
                   {appMode === '2d' &&
-                    EXPERIMENT_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="menu-item"
-                        onClick={() => {
-                          setConfig((prev) => ({ ...prev, xRange: '', yRange: '', ...preset.config }));
-                          setCurves(preset.curves.map((c, idx) => createEmptyCurve(idx, c)));
-                          setViewportOverride(null);
-                          setPresetsOpen(false);
-                          notify(`已载入示例：${preset.name}`);
-                        }}
-                      >
-                        <span className="menu-item-row">{preset.name}</span>
-                        <span className="menu-item-desc">{preset.desc}</span>
-                      </button>
-                    ))}
+                    EXPERIMENT_PRESETS.map((preset) => {
+                      const pd = getPresetDisplay(preset.id, preset.name, preset.desc, locale);
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            setConfig((prev) => ({ ...prev, xRange: '', yRange: '', ...preset.config }));
+                            setCurves(preset.curves.map((c, idx) => createEmptyCurve(idx, c)));
+                            setViewportOverride(null);
+                            setPresetsOpen(false);
+                            notify(t('toastPresetLoaded', { name: pd.name }));
+                          }}
+                        >
+                          <span className="menu-item-row">{pd.name}</span>
+                          <span className="menu-item-desc">{pd.desc}</span>
+                        </button>
+                      );
+                    })}
                   {appMode === 'stats' &&
-                    STATS_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="menu-item"
-                        onClick={() => {
-                          setStatsState((prev) => ({ ...prev, ...preset.state }));
-                          setPresetsOpen(false);
-                          notify(`已载入示例：${preset.name}`);
-                        }}
-                      >
-                        <span className="menu-item-row">{preset.name}</span>
-                        <span className="menu-item-desc">{preset.desc}</span>
-                      </button>
-                    ))}
+                    STATS_PRESETS.map((preset) => {
+                      const pd = getPresetDisplay(preset.id, preset.name, preset.desc, locale);
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            setStatsState((prev) => ({ ...prev, ...preset.state }));
+                            setPresetsOpen(false);
+                            notify(t('toastPresetLoaded', { name: pd.name }));
+                          }}
+                        >
+                          <span className="menu-item-row">{pd.name}</span>
+                          <span className="menu-item-desc">{pd.desc}</span>
+                        </button>
+                      );
+                    })}
                   {appMode === '3d' &&
-                    FIELD3D_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="menu-item"
-                        onClick={() => {
-                          setField3dState((prev) => ({ ...prev, ...preset.state }));
-                          setPresetsOpen(false);
-                          notify(`已载入示例：${preset.name}`);
-                        }}
-                      >
-                        <span className="menu-item-row">{preset.name}</span>
-                        <span className="menu-item-desc">{preset.desc}</span>
-                      </button>
-                    ))}
+                    FIELD3D_PRESETS.map((preset) => {
+                      const pd = getPresetDisplay(preset.id, preset.name, preset.desc, locale);
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            setField3dState((prev) => ({ ...prev, ...preset.state }));
+                            setPresetsOpen(false);
+                            notify(t('toastPresetLoaded', { name: pd.name }));
+                          }}
+                        >
+                          <span className="menu-item-row">{pd.name}</span>
+                          <span className="menu-item-desc">{pd.desc}</span>
+                        </button>
+                      );
+                    })}
                 </div>
               )}
             </div>
@@ -2029,7 +2081,7 @@ export const App: React.FC = () => {
               );
             }
           }}
-          title="左右拖动调整面板宽度（自动记住位置，双击复位）"
+          title={t('splitterTitle')}
         >
           <span className="splitter-pill" />
         </div>
@@ -2041,34 +2093,34 @@ export const App: React.FC = () => {
               <span className="figure-tag mono">
                 {appMode === '2d' ? 'Figure 1' : appMode === 'stats' ? 'Stats Fig' : '3D / Field'}
               </span>
-              <span className="figure-hint">标题与轴名支持 $r$、$U_&#123;c&#125;$ 等 LaTeX</span>
+              <span className="figure-hint">{t('figureHint')}</span>
             </div>
 
             <div className="figure-toolbar-right">
-              <div className="segmented" role="group" aria-label="图表字号比例">
+              <div className="segmented" role="group" aria-label={t('fontScaleAria')}>
                 {[
-                  { val: 0.85, label: '紧凑' },
-                  { val: 1.0, label: '报告大字' },
-                  { val: 1.2, label: '特大' },
+                  { val: 0.85, label: t('fontCompact') },
+                  { val: 1.0, label: t('fontReport') },
+                  { val: 1.2, label: t('fontLarge') },
                 ].map((sz) => (
                   <button
                     key={sz.val}
                     type="button"
                     className={`segmented-btn ${Math.abs((config.fontScale ?? 1) - sz.val) < 0.05 ? 'active' : ''}`}
                     onClick={() => setConfig((p) => ({ ...p, fontScale: sz.val }))}
-                    title="调整画布及保存图片的标题与坐标轴字号"
+                    title={t('fontTitle')}
                   >
                     {sz.label}
                   </button>
                 ))}
               </div>
 
-              <div className="segmented" role="group" aria-label="画布风格">
+              <div className="segmented" role="group" aria-label={t('canvasStyleAria')}>
                 {(
                   [
-                    { id: 'paper', label: '论文白' },
-                    { id: 'report', label: '科研灰底' },
-                    { id: 'match', label: '跟随' },
+                    { id: 'paper', label: t('stylePaper') },
+                    { id: 'report', label: t('styleReport') },
+                    { id: 'match', label: t('styleMatch') },
                   ] as Array<{ id: ExportStyle; label: string }>
                 ).map((st) => (
                   <button
@@ -2092,10 +2144,10 @@ export const App: React.FC = () => {
                       : undefined
                   }
                   onClick={() => setConfig((p) => ({ ...p, showResiduals: !p.showResiduals }))}
-                  title="切换拟合残差子图"
+                  title={t('residualsTitle')}
                 >
                   <IconResiduals size={14} />
-                  <span>残差</span>
+                  <span>{t('residuals')}</span>
                 </button>
               )}
 
@@ -2104,10 +2156,10 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-ghost"
                   onClick={() => setViewportOverride(null)}
-                  title="复位缩放视图（也可双击画布）"
+                  title={t('resetViewTitle')}
                 >
                   <IconReset size={13} />
-                  <span>复位视图</span>
+                  <span>{t('resetView')}</span>
                 </button>
               )}
 
@@ -2127,10 +2179,10 @@ export const App: React.FC = () => {
                       panY: 0,
                     }))
                   }
-                  title="复位 3D 视角与缩放（也可双击画布）"
+                  title={t('resetCameraTitle')}
                 >
                   <IconReset size={13} />
-                  <span>复位视角</span>
+                  <span>{t('resetCamera')}</span>
                 </button>
               )}
 
@@ -2138,10 +2190,10 @@ export const App: React.FC = () => {
                 type="button"
                 className="btn-ghost"
                 onClick={handleResetCurrentMode}
-                title="一键清空当前模式的标题、轴设置、参考线与全部数据（重置后可点击右下角撤销）"
+                title={t('resetAllTitle')}
               >
                 <IconReset size={13} />
-                <span>重置</span>
+                <span>{t('resetAll')}</span>
               </button>
             </div>
           </div>
@@ -2152,6 +2204,7 @@ export const App: React.FC = () => {
                 entries={entries}
                 config={config}
                 theme={theme}
+                locale={locale}
                 viewportOverride={viewportOverride}
                 onViewportChange={setViewportOverride}
                 onToggleOutlier={toggleOutlier}
@@ -2183,21 +2236,71 @@ export const App: React.FC = () => {
               <span>
                 {appMode === '2d'
                   ? isPolar
-                    ? '点击极坐标数据点可剔除或恢复异常值'
-                    : '滚轮缩放 · 拖拽平移 · 双击复位 · 点击散点剔除/恢复异常值'
+                    ? t('statusPolar')
+                    : t('status2d')
                   : appMode === 'stats'
-                    ? '统计图支持 PNG、TIFF 和 SVG 导出'
+                    ? t('statusStats')
                     : field3dState.kind === 'heatmap'
-                      ? '拖拽平移 · 滚轮缩放定义域 · 悬停查看坐标值 (x, y, z)'
-                      : `左键旋转 · 右键平移 · 滚轮缩放镜头 · Alt+滚轮扩域 · 双击复位（方位 ${Math.round(field3dState.azimuth)}° / 俯仰 ${Math.round(field3dState.elevation)}° / ${(field3dState.zoom || 1).toFixed(2)}×）`}
+                      ? t('statusHeatmap')
+                      : t('status3d', {
+                          az: Math.round(field3dState.azimuth),
+                          el: Math.round(field3dState.elevation),
+                          zoom: (field3dState.zoom || 1).toFixed(2),
+                        })}
               </span>
             )}
             <span className="figure-status-meta mono">
-              {isTauriDesktop() ? 'Rust 原生引擎 · 1200×800 @ 300 DPI' : '1200×800 科研画幅'}
+              {isTauriDesktop() ? t('statusEngineDesktop') : t('statusEngineWeb')}
             </span>
           </div>
         </section>
       </main>
+
+      {needsInitialPick && (
+        <div className="api-modal-backdrop" role="dialog" aria-modal="true" aria-label="Choose Language / 选择语言">
+          <div className="lang-modal-card">
+            <div className="lang-modal-head">
+              <div className="lang-modal-brand">
+                <span className="brand-dot" />
+                <span>VeriPlot · 画个图吧</span>
+              </div>
+              <div className="lang-modal-sub">Choose your interface language · 请选择界面语言</div>
+            </div>
+
+            <div className="lang-option-grid">
+              <button
+                type="button"
+                className={`lang-option-card ${langDraft === 'zh' ? 'active' : ''}`}
+                onClick={() => setLangDraft('zh')}
+                onDoubleClick={() => handleConfirmInitialLocale('zh')}
+              >
+                <span className="lang-option-title">简体中文</span>
+                <span className="lang-option-desc">中文工作台与科研提示</span>
+              </button>
+              <button
+                type="button"
+                className={`lang-option-card ${langDraft === 'en' ? 'active' : ''}`}
+                onClick={() => setLangDraft('en')}
+                onDoubleClick={() => handleConfirmInitialLocale('en')}
+              >
+                <span className="lang-option-title">English</span>
+                <span className="lang-option-desc">English UI &amp; labels</span>
+              </button>
+            </div>
+
+            <div className="lang-modal-footer">
+              <span className="lang-modal-hint">Switch anytime in top bar · 顶栏可随时切换</span>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => handleConfirmInitialLocale(langDraft)}
+              >
+                {langDraft === 'zh' ? '进入工作台' : 'Continue'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {apiModalOpen && (
         <div
@@ -2206,14 +2309,14 @@ export const App: React.FC = () => {
             if (e.target === e.currentTarget) setApiModalOpen(false);
           }}
         >
-          <div className="api-modal-card" role="dialog" aria-modal="true" aria-label="API / JSON 指令">
+          <div className="api-modal-card" role="dialog" aria-modal="true" aria-label="API / JSON Spec">
             <div className="api-modal-header">
               <div>
-                <div className="api-modal-title">开放 API / JSON 指令（veriplot/v1）</div>
-                <div className="api-modal-sub">可直接复制给 AI 修改参数，或粘贴 AI 生成的 JSON 立即渲染</div>
+                <div className="api-modal-title">{t('apiModalTitle')}</div>
+                <div className="api-modal-sub">{t('apiModalSub')}</div>
               </div>
               <button type="button" className="btn-ghost" onClick={() => setApiModalOpen(false)}>
-                关闭
+                {t('close')}
               </button>
             </div>
 
@@ -2230,14 +2333,18 @@ export const App: React.FC = () => {
             {apiError && <div className="alert-strip error">{apiError}</div>}
 
             <div className="api-cli-strip">
-              <code className="mono">画个图吧.exe --render spec.json --out plot.png</code>
+              <code className="mono">{locale === 'en' ? 'veriplot.exe --render spec.json --out plot.pdf' : '画个图吧.exe --render spec.json --out plot.pdf'}</code>
               <FeedbackActionButton
                 className="mode-switch-chip"
                 icon={<IconCopy size={12} />}
-                label="复制 CLI"
-                doneLabel="已复制"
+                label={t('copyCli')}
+                doneLabel={t('copied')}
                 onAction={async () => {
-                  await navigator.clipboard?.writeText('画个图吧.exe --render spec.json --out plot.png');
+                  const cmd =
+                    locale === 'en'
+                      ? 'veriplot.exe --render spec.json --out plot.pdf'
+                      : '画个图吧.exe --render spec.json --out plot.pdf';
+                  await navigator.clipboard?.writeText(cmd);
                 }}
               />
             </div>
@@ -2246,18 +2353,18 @@ export const App: React.FC = () => {
               <FeedbackActionButton
                 className="btn-surface"
                 icon={<IconCopy size={13} />}
-                label="复制当前 JSON"
-                doneLabel="已复制"
+                label={t('copyJson')}
+                doneLabel={t('copied')}
                 onAction={async () => {
                   await navigator.clipboard?.writeText(apiJsonText);
                 }}
               />
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn-ghost" onClick={() => setApiModalOpen(false)}>
-                  取消
+                  {t('cancel')}
                 </button>
                 <button type="button" className="btn-primary" onClick={handleApplyApiJson}>
-                  立即渲染
+                  {t('renderNow')}
                 </button>
               </div>
             </div>
@@ -2281,7 +2388,7 @@ export const App: React.FC = () => {
               style={{ marginLeft: 4, color: 'var(--accent)', background: 'var(--accent-soft)' }}
               onClick={handleUndoReset}
             >
-              撤销
+              {t('undo')}
             </button>
           )}
         </div>
