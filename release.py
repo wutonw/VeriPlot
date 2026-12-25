@@ -147,7 +147,8 @@ def verify_and_publish():
         run(stage/APP,'--schema','--out',schema)
         json.loads(schema.read_text(encoding='utf8'))
         regression(stage)
-        publish({PORT/APP:stage/APP, KIT/APP:stage/APP, KIT/DLL:stage/DLL,
+        publish({PORT/APP:stage/APP, PORT/'schema.json':schema, PORT/'API.md':ROOT/'docs/API.md', PORT/'API_CN.md':ROOT/'docs/API_CN.md',
+                 KIT/APP:stage/APP, KIT/DLL:stage/DLL,
                  KIT/'API.md':ROOT/'docs/API.md', KIT/'API_CN.md':ROOT/'docs/API_CN.md', KIT/'schema.json':schema},stage)
         print('Verified SHA256:',sha(stage/APP))
 

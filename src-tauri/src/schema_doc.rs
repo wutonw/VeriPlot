@@ -1,4 +1,4 @@
-//! 完整 veriplot/v1JSON Schema (Draft-07) 与按需分段查询接口
+//! 完整 veriplot/v1 JSON Schema (Draft-07) 与按需分段查询接口
 
 use serde_json::{json, Value};
 

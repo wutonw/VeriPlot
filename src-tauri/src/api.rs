@@ -14,7 +14,7 @@ VeriPlot 2.0 (画个图吧) - 面向 AI Agent 的轻量级确定性科研绘图�
 
 用法:
   veriplot.exe                          启动桌面工作台
-  veriplot.exe <file.json>              打开工程或 veriplot/v1JSON（支持热重载）
+  veriplot.exe <file.json>              打开工程或 veriplot/v1 JSON（支持热重载）
   veriplot.exe --open <file.json>       同上（AI 改写磁盘 JSON 后窗口自动刷新）
   veriplot.exe --render <spec.json|-> --out <plot.png|plot.svg|plot.pdf|plot.tif> [--report <metrics.json>] [--strict] [--width 1200] [--height 800] [--scale 2.5] [--width-mm 89 --dpi 600] [--grayscale]
   veriplot.exe --batch <manifest.json> [--strict]  单进程批量静默渲染多张图表（支持每项 report）

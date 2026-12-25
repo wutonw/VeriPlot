@@ -135,6 +135,15 @@ function escXml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function sanitizeColor(raw: string | undefined, fallback = '#1f77b4'): string {
+  const s = (raw ?? '').trim();
+  if (!s || s.length > 64) return fallback;
+  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s)) return s;
+  if (/^(rgb|rgba|hsl|hsla)\([0-9\s,.%/+\-]+\)$/i.test(s)) return s;
+  if (/^[a-zA-Z]{3,24}$/.test(s)) return s;
+  return fallback;
+}
+
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -716,7 +725,7 @@ export function buildStatsSvg(
         const endAng = startAng + sweep;
         const midAng = startAng + sweep / 2;
         const largeArc = sweep > Math.PI ? 1 : 0;
-        const color = state.pieColors?.[idx] ?? SERIES_PALETTE[idx % SERIES_PALETTE.length];
+        const color = sanitizeColor(state.pieColors?.[idx], SERIES_PALETTE[idx % SERIES_PALETTE.length]);
 
         const x1 = cx + Math.cos(startAng) * rOuter;
         const y1 = cy + Math.sin(startAng) * rOuter;
@@ -724,16 +733,22 @@ export function buildStatsSvg(
         const y2 = cy + Math.sin(endAng) * rOuter;
 
         let d: string;
-        if (rInner > 0) {
+        let fillRule = '';
+        if (rInner > 0 && frac >= 0.999999) {
+          d = `M${(cx + rOuter).toFixed(1)},${cy.toFixed(1)} A${rOuter.toFixed(1)},${rOuter.toFixed(1)} 0 1,0 ${(cx - rOuter).toFixed(1)},${cy.toFixed(1)} A${rOuter.toFixed(1)},${rOuter.toFixed(1)} 0 1,0 ${(cx + rOuter).toFixed(1)},${cy.toFixed(1)} Z M${(cx + rInner).toFixed(1)},${cy.toFixed(1)} A${rInner.toFixed(1)},${rInner.toFixed(1)} 0 1,1 ${(cx - rInner).toFixed(1)},${cy.toFixed(1)} A${rInner.toFixed(1)},${rInner.toFixed(1)} 0 1,1 ${(cx + rInner).toFixed(1)},${cy.toFixed(1)} Z`;
+          fillRule = ' fill-rule="evenodd"';
+        } else if (rInner > 0) {
           const xi1 = cx + Math.cos(endAng) * rInner;
           const yi1 = cy + Math.sin(endAng) * rInner;
           const xi2 = cx + Math.cos(startAng) * rInner;
           const yi2 = cy + Math.sin(startAng) * rInner;
           d = `M${x1.toFixed(1)},${y1.toFixed(1)} A${rOuter.toFixed(1)},${rOuter.toFixed(1)} 0 ${largeArc},1 ${x2.toFixed(1)},${y2.toFixed(1)} L${xi1.toFixed(1)},${yi1.toFixed(1)} A${rInner.toFixed(1)},${rInner.toFixed(1)} 0 ${largeArc},0 ${xi2.toFixed(1)},${yi2.toFixed(1)} Z`;
+        } else if (frac >= 0.999999) {
+          d = `M${(cx + rOuter).toFixed(1)},${cy.toFixed(1)} A${rOuter.toFixed(1)},${rOuter.toFixed(1)} 0 1,0 ${(cx - rOuter).toFixed(1)},${cy.toFixed(1)} A${rOuter.toFixed(1)},${rOuter.toFixed(1)} 0 1,0 ${(cx + rOuter).toFixed(1)},${cy.toFixed(1)} Z`;
         } else {
           d = `M${cx.toFixed(1)},${cy.toFixed(1)} L${x1.toFixed(1)},${y1.toFixed(1)} A${rOuter.toFixed(1)},${rOuter.toFixed(1)} 0 ${largeArc},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z`;
         }
-        parts.push(`<path d="${d}" fill="${color}" stroke="${colors.bg}" stroke-width="2"/>`);
+        parts.push(`<path d="${d}" fill="${color}"${fillRule} stroke="${colors.bg}" stroke-width="2"/>`);
 
         const cosA = Math.cos(midAng);
         const sinA = Math.sin(midAng);
@@ -789,7 +804,7 @@ export function buildStatsSvg(
         const sx0 = mapX(bin.x0);
         const sx1 = mapX(bin.x1);
         const sy = mapY(bin.count);
-        parts.push(`<rect x="${sx0.toFixed(1)}" y="${sy.toFixed(1)}" width="${Math.max(1, sx1 - sx0).toFixed(1)}" height="${(main.bottom - sy).toFixed(1)}" fill="${state.histColor}" fill-opacity="0.72" stroke="${colors.plotBg}" stroke-width="1.3"/>`);
+        parts.push(`<rect x="${sx0.toFixed(1)}" y="${sy.toFixed(1)}" width="${Math.max(1, sx1 - sx0).toFixed(1)}" height="${(main.bottom - sy).toFixed(1)}" fill="${sanitizeColor(state.histColor)}" fill-opacity="0.72" stroke="${colors.plotBg}" stroke-width="1.3"/>`);
       }
 
       if (state.histShowNormal && hist.gaussX.length > 1) {
@@ -886,7 +901,7 @@ export function buildStatsSvg(
         const by = mapVal(val);
         const top = Math.min(by, yZero);
         const h = Math.max(1, Math.abs(by - yZero));
-        parts.push(`<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${s.color}" fill-opacity="0.88" stroke="${colors.axis}" stroke-width="0.9"/>`);
+        parts.push(`<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${sanitizeColor(s.color)}" fill-opacity="0.88" stroke="${colors.axis}" stroke-width="0.9"/>`);
 
         const err = s.errs.length === 1 ? Math.abs(s.errs[0]) : Math.abs(s.errs[i] ?? 0);
         if (err > 0) {
@@ -927,7 +942,7 @@ export function buildStatsSvg(
       parts.push(`<rect x="${bx.toFixed(1)}" y="${by}" width="${boxW.toFixed(1)}" height="${boxH}" rx="4" fill="${colors.badgeBg}" stroke="${colors.badgeBorder}" stroke-width="1"/>`);
       seriesParsed.forEach((s, idx) => {
         const cy = by + 7 + lineH * (idx + 0.5);
-        parts.push(`<rect x="${(bx + 12).toFixed(1)}" y="${(cy - 6).toFixed(1)}" width="16" height="12" fill="${s.color}"/>`);
+        parts.push(`<rect x="${(bx + 12).toFixed(1)}" y="${(cy - 6).toFixed(1)}" width="16" height="12" fill="${sanitizeColor(s.color)}"/>`);
         parts.push(renderMathNodesSvg(parseMixedLatex(s.name), bx + 36, cy, fonts.legend, colors.textPrimary, { align: 'left', mathMode: false }));
       });
     }

@@ -39,7 +39,7 @@ fn nice_step(raw: f64) -> f64 {
 }
 
 fn fmt_val(v: f64) -> String {
-    if v.abs() < 1e-12 {
+    if v == 0.0 || v.abs() < 1e-300 {
         return "0".into();
     }
     if v.abs() >= 1e5 || v.abs() < 1e-3 {
@@ -128,12 +128,9 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             let min_v = values.iter().copied().fold(f64::INFINITY, f64::min);
             let max_v = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let requested_bins = st.get("bins").and_then(Value::as_u64).unwrap_or(0) as usize;
-            let span = if (max_v - min_v).abs() < 1e-18 {
-                1.0
-            } else {
-                max_v - min_v
-            };
-            let is_const = (max_v - min_v).abs() < 1e-18;
+            let raw_span = (max_v - min_v).abs();
+            let scale_ref = max_v.abs().max(min_v.abs());
+            let is_const = raw_span <= 1e-12 * scale_ref || raw_span <= f64::MIN_POSITIVE;
             let bin_count = if requested_bins > 0 {
                 requested_bins.clamp(1, 60)
             } else if is_const {
@@ -142,10 +139,16 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 ((n as f64).log2().ceil() as usize + 1).clamp(5, 30)
             };
             let (lo, hi) = if is_const {
-                (min_v - 0.5, min_v + 0.5)
+                let half = if min_v.abs() > 0.0 {
+                    (min_v.abs() * 0.1).min(0.5)
+                } else {
+                    0.5
+                };
+                (min_v - half, min_v + half)
             } else {
-                (min_v, min_v + span)
+                (min_v, max_v)
             };
+            let span = hi - lo;
             let bw = span / bin_count as f64;
             let mut counts = vec![0usize; bin_count];
             for &v in &values {
@@ -247,6 +250,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 parts.push(render_text_svg(y_label, (left * 0.25).max(22.0), top + ph / 2.0, fs_axis, text_primary, TextOpts { align: "center", bold: true, rotate: Some(-90.0), ..Default::default() }));
             }
 
+            let label_clipped = (!title.trim().is_empty() && estimate_width(title, fs_title, false) > layout.width - 16.0)
+                || (!x_label.trim().is_empty() && estimate_width(x_label, fs_axis, false) > layout.width - 16.0)
+                || (!y_label.trim().is_empty() && estimate_width(y_label, fs_axis, false) > layout.height - 16.0);
+
             json!({
                 "mode": "stats",
                 "kind": "histogram",
@@ -266,7 +273,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 "error": null,
                 "quality": {
                     "legendOverlap": false,
-                    "labelClipped": false,
+                    "labelClipped": label_clipped,
                     "pointsOutsideViewport": 0,
                     "invalidLogPoints": 0,
                 },
@@ -359,6 +366,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 angle = end;
             }
 
+            let mut pie_legend_clipped = false;
             if show_legend {
                 let lx = cx + r_outer + 38.0 * s;
                 let row_h = fs_tick * 1.75;
@@ -372,9 +380,15 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                     parts.push(format!("<rect x=\"{lx:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" fill=\"{col}\"/>", ry - 7.0 * s, 14.0 * s, 14.0 * s));
                     let lbl = sl["label"].as_str().unwrap_or("");
                     let pct = sl["ratio"].as_f64().unwrap_or(0.0) * 100.0;
-                    parts.push(render_text_svg(&format!("{lbl}  ({pct:.1}%)"), lx + 22.0 * s, ry + fs_tick * 0.34, fs_tick, text_primary, TextOpts { align: "left", ..Default::default() }));
+                    let text_s = format!("{lbl}  ({pct:.1}%)");
+                    if lx + 22.0 * s + estimate_width(&text_s, fs_tick, false) > layout.width - 8.0 {
+                        pie_legend_clipped = true;
+                    }
+                    parts.push(render_text_svg(&text_s, lx + 22.0 * s, ry + fs_tick * 0.34, fs_tick, text_primary, TextOpts { align: "left", ..Default::default() }));
                 }
             }
+            let label_clipped = pie_legend_clipped
+                || (!title.trim().is_empty() && estimate_width(title, fs_title, false) > layout.width - 16.0);
 
             json!({
                 "mode": "stats",
@@ -385,7 +399,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 "slices": slices,
                 "quality": {
                     "legendOverlap": false,
-                    "labelClipped": false,
+                    "labelClipped": label_clipped,
                     "pointsOutsideViewport": 0,
                     "invalidLogPoints": 0,
                 },
@@ -542,11 +556,15 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 parts.push(format!("<polyline points=\"{left:.2},{top:.2} {left:.2},{bottom:.2} {right:.2},{bottom:.2}\" fill=\"none\" stroke=\"{axis}\" stroke-width=\"{frame_w}\"/>"));
             }
 
+            let mut bar_legend_clipped = false;
             if show_legend && parsed_series.len() > 1 {
                 let max_w = parsed_series.iter().map(|(n, _, _, _)| estimate_width(n, fs_lbl, false)).fold(40.0_f64, f64::max);
                 let row_h = fs_lbl * 1.65;
                 let lw = max_w + 38.0 * s;
                 let lh = parsed_series.len() as f64 * row_h + 12.0 * s;
+                if lw > pw - 16.0 || lh > ph - 16.0 {
+                    bar_legend_clipped = true;
+                }
                 let lx = right - lw - 12.0 * s;
                 let ly = top + 12.0 * s;
                 parts.push(format!("<rect x=\"{lx:.2}\" y=\"{ly:.2}\" width=\"{lw:.2}\" height=\"{lh:.2}\" rx=\"6\" fill=\"{badge_bg}\" stroke=\"{badge_border}\" stroke-width=\"1.1\"/>"));
@@ -563,6 +581,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             if !y_label.trim().is_empty() {
                 parts.push(render_text_svg(y_label, (left * 0.25).max(22.0), top + ph / 2.0, fs_axis, text_primary, TextOpts { align: "center", bold: true, rotate: Some(-90.0), ..Default::default() }));
             }
+            let label_clipped = bar_legend_clipped
+                || (!title.trim().is_empty() && estimate_width(title, fs_title, false) > layout.width - 16.0)
+                || (!x_label.trim().is_empty() && estimate_width(x_label, fs_axis, false) > layout.width - 16.0)
+                || (!y_label.trim().is_empty() && estimate_width(y_label, fs_axis, false) > layout.height - 16.0);
 
             json!({
                 "mode": "stats",
@@ -584,7 +606,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 }).collect::<Vec<_>>(),
                 "quality": {
                     "legendOverlap": false,
-                    "labelClipped": false,
+                    "labelClipped": label_clipped,
                     "pointsOutsideViewport": 0,
                     "invalidLogPoints": 0,
                 },
@@ -678,5 +700,19 @@ mod tests {
         assert!(ok2);
         assert_eq!(rep["binCount"], 5);
         assert!(hsvg.contains(">4.6</text>") && hsvg.contains(">5</text>") && hsvg.contains(">5.4</text>"), "expected centered constant histogram ticks: {hsvg}");
+
+        let tiny = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "title": "A very very very very very very very very very very long histogram title exceeding viewport width easily",
+            "stats": {
+                "kind": "histogram",
+                "values": [1e-20, 1e-20]
+            }
+        });
+        let (tsvg, trep, ok3, _) = render_stats(&tiny, &layout).unwrap();
+        assert!(ok3);
+        assert_eq!(trep["quality"]["labelClipped"], true, "expected labelClipped=true: {}", trep["quality"]);
+        assert!(tsvg.contains("e-20"), "expected tiny-scale ticks around 1e-20: {tsvg}");
     }
 }
