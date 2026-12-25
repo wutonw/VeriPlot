@@ -1,4 +1,4 @@
-//! Pure-Rust CPU headless renderer for `drawlogic/v1` 3D & Field charts
+//! Pure-Rust CPU headless renderer for `veriplot/v1` 3D & Field charts
 //! (`surface`, `scatter3`, `heatmap`).
 //!
 //! Matches `src/engine/camera3d.ts`, `src/engine/colormaps.ts`, `src/engine/soft3d.ts`,
@@ -2066,7 +2066,7 @@ mod tests {
     #[test]
     fn renders_surface_scatter_and_heatmap_pure_rust() {
         let surface = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "3d",
             "title": "Dipole",
             "field3d": {
@@ -2089,7 +2089,7 @@ mod tests {
         assert_eq!(svg_art.report["export"]["embeddedImages"], 1);
 
         let scatter = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "3d",
             "field3d": {
                 "kind": "scatter3",
@@ -2102,7 +2102,7 @@ mod tests {
         assert_eq!(sc_svg.report["pointsCount"], 3);
 
         let hm = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "3d",
             "field3d": { "kind": "heatmap", "expr": "sin(x)*cos(y)", "xRange": [-3, 3], "yRange": [-3, 3], "showContours": true }
         });

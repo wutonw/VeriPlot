@@ -61,7 +61,7 @@ VeriPlot is a lightweight (~8.8 MB) local-first desktop app, CLI, and zero-port 
 # 2. Inspect CSV or multi-sheet Excel (columns, types, missing counts, minAtX/maxAtX)
 .\veriplot.exe --inspect experiment.xlsx --sheet Sheet2 --sample-rows 5
 
-# 3. Validate a declarative veriplot/v1 spec (backward-compatible with drawlogic/v1)
+# 3. Validate a declarative veriplot/v1 spec
 .\veriplot.exe --validate fig1.json --strict
 
 # 4. Render publication-ready vector PDF / 600 DPI grayscale TIFF with full JSON report

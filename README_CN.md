@@ -61,7 +61,7 @@ VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提�
 # 2. 极速检查 CSV 或多工作表 Excel（含列名、类型、缺失数、极值行号与坐标 minAtX/maxAtX）
 .\veriplot.exe --inspect experiment.xlsx --sheet Sheet2 --sample-rows 5
 
-# 3. 严格校验声明式 veriplot/v1 指令（向后兼容 drawlogic/v1）
+# 3. 严格校验声明式 veriplot/v1 指令
 .\veriplot.exe --validate fig1.json --strict
 
 # 4. 导出 89mm 期刊矢量 PDF 或 600 DPI 灰度 LZW TIFF

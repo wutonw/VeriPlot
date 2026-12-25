@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib,json,math,subprocess,sys,tempfile
 _default_dir=Path(__file__).resolve().parents[2]/'release_portable'
 exe=(Path(sys.argv[1]) if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')).resolve(strict=True)
-out=Path(tempfile.mkdtemp(prefix='drawlogic-check-'))
+out=Path(tempfile.mkdtemp(prefix='veriplot-check-'))
 print(exe, hashlib.sha256(exe.read_bytes()).hexdigest(),out,sep='\n')
 results=[]
 def test(name,ok,observed):
@@ -19,7 +19,7 @@ def run(n,*args,data=None):
 def read(n):
  return json.loads((out/n).read_text(encoding='utf8')) if (out/n).exists() else {}
 def render(n,mode='2d',**conf):
- save(n+'.json',{'apiVersion':'drawlogic/v1','mode':mode,**conf})
+ save(n+'.json',{'apiVersion':'veriplot/v1','mode':mode,**conf})
  p=run(n,'--render',n+'.json','--strict','--out',n+'.png','--report',n+'.report')
  return p.returncode,read(n+'.report')
 def fit(n,x,y):

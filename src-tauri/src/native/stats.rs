@@ -1,6 +1,6 @@
 //! Publication-grade pure-Rust SVG renderer for statistical charts (`bar`, `histogram`, `pie`).
 
-use super::latex::{esc_xml, estimate_width, render_text_svg, TextOpts, SANS_FONT, SERIF_FONT};
+use super::latex::{esc_xml, estimate_width, render_text_svg, sanitize_color, TextOpts, SANS_FONT, SERIF_FONT};
 use super::{resolve_palette, PrintLayout};
 use crate::math::parse_series_with_constants;
 use serde_json::{json, Value};
@@ -128,14 +128,24 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             let min_v = values.iter().copied().fold(f64::INFINITY, f64::min);
             let max_v = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let requested_bins = st.get("bins").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let span = if (max_v - min_v).abs() < 1e-18 {
+                1.0
+            } else {
+                max_v - min_v
+            };
+            let is_const = (max_v - min_v).abs() < 1e-18;
             let bin_count = if requested_bins > 0 {
                 requested_bins.clamp(1, 60)
+            } else if is_const {
+                5
             } else {
                 ((n as f64).log2().ceil() as usize + 1).clamp(5, 30)
             };
-            let span = if (max_v - min_v).abs() < 1e-18 { 1.0 } else { max_v - min_v };
-            let lo = min_v;
-            let hi = min_v + span;
+            let (lo, hi) = if is_const {
+                (min_v - 0.5, min_v + 0.5)
+            } else {
+                (min_v, min_v + span)
+            };
             let bw = span / bin_count as f64;
             let mut counts = vec![0usize; bin_count];
             for &v in &values {
@@ -147,7 +157,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             let max_count = counts.iter().copied().max().unwrap_or(1).max(1) as f64;
             let y_max = max_count * 1.18;
             let show_normal = st.get("showNormal").and_then(Value::as_bool).unwrap_or(true);
-            let hist_color = st.get("histColor").and_then(Value::as_str).unwrap_or(palette[0]);
+            let hist_color = sanitize_color(
+                st.get("histColor").and_then(Value::as_str).unwrap_or(palette[0]),
+                palette[0],
+            );
 
             parts.push(format!("<rect x=\"{left:.2}\" y=\"{top:.2}\" width=\"{pw:.2}\" height=\"{ph:.2}\" fill=\"{plot_bg}\"/>"));
             let y_step = nice_step(y_max / 5.0).max(1.0);
@@ -299,13 +312,24 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 let ratio = v / total;
                 let sweep = ratio * TAU;
                 let end = angle + sweep;
-                let col = colors_custom.get(i).map(String::as_str).unwrap_or(palette[i % palette.len()]);
+                let col = sanitize_color(
+                    colors_custom.get(i).map(String::as_str).unwrap_or(palette[i % palette.len()]),
+                    palette[i % palette.len()],
+                );
                 let large = if sweep > PI { 1 } else { 0 };
                 let x0 = cx + r_outer * angle.cos();
                 let y0 = cy + r_outer * angle.sin();
                 let x1 = cx + r_outer * end.cos();
                 let y1 = cy + r_outer * end.sin();
-                if donut {
+                if donut && ratio >= 0.999999 {
+                    let ox_l = cx - r_outer;
+                    let ox_r = cx + r_outer;
+                    let ix_l = cx - r_inner;
+                    let ix_r = cx + r_inner;
+                    parts.push(format!(
+                        "<path d=\"M{ox_r:.2},{cy:.2} A{r_outer:.2},{r_outer:.2} 0 1 0 {ox_l:.2},{cy:.2} A{r_outer:.2},{r_outer:.2} 0 1 0 {ox_r:.2},{cy:.2} Z M{ix_r:.2},{cy:.2} A{r_inner:.2},{r_inner:.2} 0 1 1 {ix_l:.2},{cy:.2} A{r_inner:.2},{r_inner:.2} 0 1 1 {ix_r:.2},{cy:.2} Z\" fill=\"{col}\" fill-rule=\"evenodd\" stroke=\"{bg}\" stroke-width=\"1.6\"/>"
+                    ));
+                } else if donut {
                     let ix0 = cx + r_inner * end.cos();
                     let iy0 = cy + r_inner * end.sin();
                     let ix1 = cx + r_inner * angle.cos();
@@ -340,7 +364,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 let row_h = fs_tick * 1.75;
                 let start_y = cy - (slices.len() as f64 * row_h) / 2.0 + row_h * 0.5;
                 for (i, sl) in slices.iter().enumerate() {
-                    let col = colors_custom.get(i).map(String::as_str).unwrap_or(palette[i % palette.len()]);
+                    let col = sanitize_color(
+                        colors_custom.get(i).map(String::as_str).unwrap_or(palette[i % palette.len()]),
+                        palette[i % palette.len()],
+                    );
                     let ry = start_y + i as f64 * row_h;
                     parts.push(format!("<rect x=\"{lx:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" fill=\"{col}\"/>", ry - 7.0 * s, 14.0 * s, 14.0 * s));
                     let lbl = sl["label"].as_str().unwrap_or("");
@@ -382,11 +409,14 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             let mut parsed_series = Vec::with_capacity(series_arr.len());
             let mut max_cats = cats.len();
             let mut v_min = 0.0_f64;
-            let mut v_max = f64::NEG_INFINITY;
+            let mut v_max = 0.0_f64;
 
             for (i, item) in series_arr.iter().enumerate() {
                 let name = item.get("name").and_then(Value::as_str).unwrap_or("系列").to_string();
-                let col = item.get("color").and_then(Value::as_str).unwrap_or(palette[i % palette.len()]).to_string();
+                let col = sanitize_color(
+                    item.get("color").and_then(Value::as_str).unwrap_or(palette[i % palette.len()]),
+                    palette[i % palette.len()],
+                );
                 let vals = read_f64_vec(item.get("values").unwrap_or(&Value::Null))?;
                 if vals.is_empty() {
                     return Err(format!("柱状图系列 '{name}' 没有有效数值"));
@@ -405,9 +435,14 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 parsed_series.push((name, col, vals, errs));
             }
             let v_span = if v_max > v_min { v_max - v_min } else { 1.0 };
-            v_max += v_span * 0.14;
+            if v_max > 0.0 {
+                v_max += v_span * 0.14;
+            }
             if v_min < 0.0 {
-                v_min -= v_span * 0.1;
+                v_min -= v_span * 0.14;
+            }
+            if v_max <= v_min {
+                v_max = v_min + 1.0;
             }
 
             parts.push(format!("<rect x=\"{left:.2}\" y=\"{top:.2}\" width=\"{pw:.2}\" height=\"{ph:.2}\" fill=\"{plot_bg}\"/>"));
@@ -489,8 +524,13 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                             parts.push(format!("<g stroke=\"{text_secondary}\" stroke-width=\"1.4\"><line x1=\"{cx:.2}\" y1=\"{y_top:.2}\" x2=\"{cx:.2}\" y2=\"{y_bot:.2}\"/><line x1=\"{:.2}\" y1=\"{y_top:.2}\" x2=\"{:.2}\" y2=\"{y_top:.2}\"/><line x1=\"{:.2}\" y1=\"{y_bot:.2}\" x2=\"{:.2}\" y2=\"{y_bot:.2}\"/></g>", cx - cap, cx + cap, cx - cap, cx + cap));
                         }
                         if show_vals {
-                            let ly = if err > 0.0 { bottom - ((val + err - v_min) / (v_max - v_min)) * ph - 6.0 } else { y_val - 6.0 };
-                            parts.push(format!("<text x=\"{:.2}\" y=\"{ly:.2}\" text-anchor=\"middle\" fill=\"{text_secondary}\" font-size=\"{fs_lbl:.1}\">{}</text>", bx + bw / 2.0, fmt_val(val)));
+                            if val >= 0.0 {
+                                let ly = if err > 0.0 { bottom - ((val + err - v_min) / (v_max - v_min)) * ph - 6.0 } else { y_val - 6.0 };
+                                parts.push(format!("<text x=\"{:.2}\" y=\"{ly:.2}\" text-anchor=\"middle\" fill=\"{text_secondary}\" font-size=\"{fs_lbl:.1}\">{}</text>", bx + bw / 2.0, fmt_val(val)));
+                            } else {
+                                let ly = if err > 0.0 { bottom - ((val - err - v_min) / (v_max - v_min)) * ph + fs_lbl + 4.0 } else { y_val + fs_lbl + 4.0 };
+                                parts.push(format!("<text x=\"{:.2}\" y=\"{ly:.2}\" text-anchor=\"middle\" fill=\"{text_secondary}\" font-size=\"{fs_lbl:.1}\">{}</text>", bx + bw / 2.0, fmt_val(val)));
+                            }
                         }
                     }
                 }
@@ -581,5 +621,62 @@ mod tests {
         assert!(ok);
         // Each error bar emits a <g stroke=...><line .../><line .../><line .../></g>
         assert!(svg.contains("<g stroke=\"") && svg.matches("<line x1=\"").count() >= 6, "expected horizontal error bars in svg: {svg}");
+    }
+
+    #[test]
+    fn all_negative_bar_stays_inside_plot_and_labels_below_bars() {
+        let doc = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "title": "All Negative Bars",
+            "stats": {
+                "kind": "bar",
+                "showValues": true,
+                "categories": ["A", "B", "C"],
+                "series": [{ "name": "S1", "values": [-10, -25, -15], "color": "#1f77b4\" onclick=\"alert(1)" }]
+            }
+        });
+        let job = options_from_args(&json!({"width": 800, "height": 500, "scale": 1}), Path::new("neg.svg"), true).unwrap();
+        let layout = PrintLayout::compute(&doc, &job).unwrap();
+        let (svg, _, ok, _) = render_stats(&doc, &layout).unwrap();
+        assert!(ok);
+        assert!(!svg.contains("onclick="), "color XSS leaked into svg: {svg}");
+        // Bars must anchor strictly at the plot top (y = top = 53.00), never overflowing above the title.
+        assert!(svg.contains("y=\"53.00\" width=\"164.08\" height=\"135.09\""), "expected bars anchored at plot top: {svg}");
+        assert!(svg.contains(">-10</text>") && svg.contains(">-25</text>") && svg.contains(">-15</text>"));
+    }
+
+    #[test]
+    fn single_slice_donut_and_constant_histogram_render_cleanly() {
+        let donut = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "stats": {
+                "kind": "pie",
+                "donut": true,
+                "categories": ["Only"],
+                "values": [100],
+                "pieColors": ["red\" onmouseover=\"x"]
+            }
+        });
+        let job = options_from_args(&json!({"width": 600, "height": 400, "scale": 1}), Path::new("d.svg"), true).unwrap();
+        let layout = PrintLayout::compute(&donut, &job).unwrap();
+        let (svg, _, ok, _) = render_stats(&donut, &layout).unwrap();
+        assert!(ok);
+        assert!(svg.contains("fill-rule=\"evenodd\""), "expected full ring path: {svg}");
+        assert!(!svg.contains("onmouseover="), "XSS leaked into donut svg: {svg}");
+
+        let chist = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "stats": {
+                "kind": "histogram",
+                "values": [5, 5, 5, 5]
+            }
+        });
+        let (hsvg, rep, ok2, _) = render_stats(&chist, &layout).unwrap();
+        assert!(ok2);
+        assert_eq!(rep["binCount"], 5);
+        assert!(hsvg.contains(">4.6</text>") && hsvg.contains(">5</text>") && hsvg.contains(">5.4</text>"), "expected centered constant histogram ticks: {hsvg}");
     }
 }

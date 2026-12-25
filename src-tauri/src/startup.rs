@@ -17,7 +17,6 @@ const DEFAULT_MS: u64 = 10_000;
 
 fn timeout_ms() -> u64 {
     env::var("VERIPLOT_STARTUP_TIMEOUT_MS")
-        .or_else(|_| env::var("DRAWLOGIC_STARTUP_TIMEOUT_MS"))
         .ok()
         .and_then(|s| s.parse().ok())
         .filter(|ms| (1..=120_000).contains(ms))
@@ -80,7 +79,7 @@ fn probe() -> Result<Value, String> {
     let spec = dir.path().join("probe.json");
     let png = dir.path().join("probe.png");
     let report = dir.path().join("report.json");
-    let input = json!({"apiVersion":"drawlogic/v1","mode":"2d","plot2d":{"series":[{"x":[0,1,2],"y":[1,3,5],"fit":"linear"}]}});
+    let input = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[{"x":[0,1,2],"y":[1,3,5],"fit":"linear"}]}});
     fs::write(&spec, input.to_string()).map_err(|e| e.to_string())?;
     let start = Instant::now();
     let result = Command::new(env::current_exe().map_err(|e| e.to_string())?)

@@ -1,12 +1,12 @@
 import { blobToBase64 } from '../engine/bridge';
-import { DRAWLOGIC_API_V1_SCHEMA, type DrawLogicApiDocV1 } from './schema';
+import { VERIPLOT_API_V1_SCHEMA, type VeriPlotApiDocV1 } from './schema';
 
 export type CameraPreset3D = 'iso' | 'xy' | 'xz' | 'yz' | 'reset';
 
-export interface DrawLogicRuntimeAPI {
+export interface VeriPlotRuntimeAPI {
   version: string;
-  getSchema: () => typeof DRAWLOGIC_API_V1_SCHEMA;
-  getDocument: () => DrawLogicApiDocV1;
+  getSchema: () => typeof VERIPLOT_API_V1_SCHEMA;
+  getDocument: () => VeriPlotApiDocV1;
   loadDocument: (doc: unknown) => { ok: boolean; warnings: string[]; error?: string };
   setCamera3D: (opts: {
     azimuth?: number;
@@ -20,13 +20,12 @@ export interface DrawLogicRuntimeAPI {
 
 declare global {
   interface Window {
-    VeriPlotAPI?: DrawLogicRuntimeAPI;
-    DrawLogicAPI?: DrawLogicRuntimeAPI;
+    VeriPlotAPI?: VeriPlotRuntimeAPI;
   }
 }
 
 export interface RuntimeHooks {
-  getDocument: () => DrawLogicApiDocV1;
+  getDocument: () => VeriPlotApiDocV1;
   loadDocument: (doc: unknown) => { ok: boolean; warnings: string[]; error?: string };
   setCamera3D: (opts: {
     azimuth?: number;
@@ -38,10 +37,10 @@ export interface RuntimeHooks {
   exportPngBlob: (width: number, height: number, scale: number) => Promise<Blob>;
 }
 
-export function attachDrawLogicAPI(hooks: RuntimeHooks): () => void {
-  const api: DrawLogicRuntimeAPI = {
+export function attachVeriPlotAPI(hooks: RuntimeHooks): () => void {
+  const api: VeriPlotRuntimeAPI = {
     version: '1.0.0',
-    getSchema: () => DRAWLOGIC_API_V1_SCHEMA,
+    getSchema: () => VERIPLOT_API_V1_SCHEMA,
     getDocument: () => hooks.getDocument(),
     loadDocument: (doc) => hooks.loadDocument(doc),
     setCamera3D: (opts) => hooks.setCamera3D(opts),
@@ -56,13 +55,9 @@ export function attachDrawLogicAPI(hooks: RuntimeHooks): () => void {
     },
   };
   window.VeriPlotAPI = api;
-  window.DrawLogicAPI = api;
   return () => {
     if (window.VeriPlotAPI === api) {
       delete window.VeriPlotAPI;
-    }
-    if (window.DrawLogicAPI === api) {
-      delete window.DrawLogicAPI;
     }
   };
 }

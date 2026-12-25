@@ -25,7 +25,7 @@ def record(name,passed,**details):
     print('PASS' if passed else 'FAIL',name)
     save('results.json',results)
 def render(name,series):
-    p=save(name+'.json',dict(apiVersion='drawlogic/v1',mode='2d',plot2d=dict(series=[series])))
+    p=save(name+'.json',dict(apiVersion='veriplot/v1',mode='2d',plot2d=dict(series=[series])))
     report=out/(name+'.report.json')
     r=run('--render',p,'--strict','--out',out/(name+'.svg'),'--report',report)
     if r.returncode:

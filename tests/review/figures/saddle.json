@@ -1,5 +1,5 @@
 {
-  "apiVersion": "drawlogic/v1",
+  "apiVersion": "veriplot/v1",
   "mode": "3d",
   "title": "Double-well potential",
   "style": "paper",

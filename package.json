@@ -1,6 +1,6 @@
 {
   "name": "veriplot",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "VeriPlot (画个图吧) — Deterministic, zero-dependency scientific plotting & quantitative analysis engine for AI agents and researchers",
   "type": "module",
   "scripts": {

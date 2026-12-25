@@ -1,4 +1,4 @@
-//! 完整 veriplot/v1（兼容 drawlogic/v1）JSON Schema (Draft-07) 与按需分段查询接口
+//! 完整 veriplot/v1JSON Schema (Draft-07) 与按需分段查询接口
 
 use serde_json::{json, Value};
 
@@ -11,7 +11,7 @@ pub const FULL_API_SCHEMA_JSON: &str = r##"{
   "required": ["apiVersion", "mode"],
   "additionalProperties": false,
   "properties": {
-    "apiVersion": { "type": "string", "enum": ["veriplot/v1", "drawlogic/v1"], "default": "veriplot/v1", "description": "协议版本（推荐 veriplot/v1，向后兼容 drawlogic/v1）" },
+    "apiVersion": { "type": "string", "enum": ["veriplot/v1"], "default": "veriplot/v1", "description": "协议版本（固定为 veriplot/v1）" },
     "mode": { "type": "string", "enum": ["2d", "stats", "3d"], "description": "绘图主模式" },
     "title": { "type": "string", "description": "图表标题（支持行内 $LaTeX$；留空可自动收紧顶部留白，适合期刊正文配图）" },
     "style": { "type": "string", "enum": ["paper", "report", "match", "nature", "ieee", "acs"], "description": "paper=出版白底, report=Seaborn 灰底, match=跟随界面, nature/ieee/acs=期刊投稿预设" },

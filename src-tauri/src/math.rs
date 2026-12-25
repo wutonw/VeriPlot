@@ -135,7 +135,7 @@ struct Polynomial {
 }
 
 impl Polynomial {
-    fn metadata(&self, kind:&str,n:usize)->serde_json::Value {
+    fn metadata(&self, kind:&str,n:usize,absolute_sigma:bool)->serde_json::Value {
         use serde_json::{json,Value};
         let dof=n.saturating_sub(self.coeffs.len());
         let mut params=json!({});
@@ -147,8 +147,13 @@ impl Polynomial {
                 _=>format!("c{i}"),
             };
             let (value,err)=if i==0 && matches!(kind,"exp"|"power"){(c.exp(),se*c.exp())}else{(c,se)};
-            let mut item=json!({"value":value,"stdError":if dof>0 {Some(err)}else{None}});
-            if dof>0 {
+            let has_se = absolute_sigma || dof > 0;
+            let mut item=json!({"value":value,"stdError":if has_se {Some(err)}else{None}});
+            if absolute_sigma {
+                // With known measurement sigmas (absolute_sigma = true), use normal z = 1.96.
+                let margin = err * 1.959963984540054;
+                item["ci95"] = json!([value - margin, value + margin]);
+            } else if dof>0 {
                 const T:[f64;30]=[12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
                 let margin=err*T.get(dof-1).copied().unwrap_or(1.96+2.4/dof as f64);
                 item["ci95"]=json!([value-margin,value+margin]);
@@ -174,7 +179,7 @@ fn poly_fit(xs: &[f64], ys: &[f64], deg: usize) -> Option<Polynomial> {
     let mu_y = ys.iter().sum::<f64>() / n as f64;
     let var_x = xs.iter().map(|&x| (x - mu_x).powi(2)).sum::<f64>() / n as f64;
     let sx = var_x.sqrt();
-    if !sx.is_finite() || sx <= 1e-15 * mu_x.abs().max(1.0) {
+    if !sx.is_finite() || sx <= 1e-15 * mu_x.abs() || sx <= f64::MIN_POSITIVE {
         return None;
     }
 
@@ -396,7 +401,7 @@ fn poly_fit_weighted(xs: &[f64], ys: &[f64], sigmas: &[f64], deg: usize) -> Opti
     let mu_y = ys.iter().zip(&ws).map(|(&y, &w)| w * y).sum::<f64>() / w_sum;
     let var_x = xs.iter().zip(&ws).map(|(&x, &w)| w * (x - mu_x).powi(2)).sum::<f64>() / w_sum;
     let sx = var_x.sqrt();
-    if !sx.is_finite() || sx <= 1e-15 * mu_x.abs().max(1.0) {
+    if !sx.is_finite() || sx <= 1e-15 * mu_x.abs() || sx <= f64::MIN_POSITIVE {
         return None;
     }
 
@@ -642,6 +647,31 @@ fn calc_stats(ys: &[f64], preds: &[f64]) -> (f64, f64) {
     (r2, rmse)
 }
 
+fn calc_weighted_stats(ys: &[f64], preds: &[f64], sigmas: &[f64]) -> (f64, f64) {
+    let n = ys.len();
+    if n == 0 || preds.len() != n || sigmas.len() != n {
+        return (0.0, 0.0);
+    }
+    let s_max = sigmas.iter().copied().fold(0.0_f64, f64::max);
+    if !s_max.is_finite() || s_max <= 0.0 {
+        return calc_stats(ys, preds);
+    }
+    let ws: Vec<f64> = sigmas.iter().map(|&s| {
+        let sn = s / s_max;
+        1.0 / (sn * sn)
+    }).collect();
+    let w_sum: f64 = ws.iter().sum();
+    if !w_sum.is_finite() || w_sum <= 0.0 {
+        return calc_stats(ys, preds);
+    }
+    let w_mean = ys.iter().zip(&ws).map(|(&y, &w)| w * y).sum::<f64>() / w_sum;
+    let ss_tot: f64 = ys.iter().zip(&ws).map(|(&y, &w)| w * (y - w_mean).powi(2)).sum();
+    let ss_res: f64 = ys.iter().zip(preds).zip(&ws).map(|((&y, &p), &w)| w * (y - p).powi(2)).sum();
+    let r2 = if ss_tot == 0.0 { 1.0 } else { 1.0 - ss_res / ss_tot };
+    let rmse = (ss_res / w_sum).sqrt();
+    (r2, rmse)
+}
+
 fn fmt_num(v: f64) -> String {
     if v.abs() >= 1e4 || (v.abs() > 0.0 && v.abs() < 1e-3) {
         format!("{:.3e}", v)
@@ -685,6 +715,14 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
             warning: Some("X 与 Y 数据长度不一致".into()),
             ..empty
         };
+    }
+    if let Some(ref raw_sig) = req.sigma {
+        if raw_sig.len() != req.x.len() {
+            return FitResult {
+                warning: Some("误差数组长度与数据长度不一致".into()),
+                ..empty
+            };
+        }
     }
     if xs.len() < 2 {
         return empty;
@@ -739,7 +777,17 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
                     .zip(req.y.iter())
                     .map(|(&x, &y)| y - model.predict(x))
                     .collect();
-                let (r2, rmse) = calc_stats(&ys, &preds);
+                let (r2_unweighted, rmse_unweighted) = calc_stats(&ys, &preds);
+                let (r2, rmse) = if let Some(ref sigma_vec) = sigs {
+                    if w_stats.is_some() {
+                        calc_weighted_stats(&ys, &preds, sigma_vec)
+                    } else {
+                        (r2_unweighted, rmse_unweighted)
+                    }
+                } else {
+                    (r2_unweighted, rmse_unweighted)
+                };
+                let is_wls = w_stats.is_some();
 
                 let (formula_plain, formula_latex, mut params_summary) = if deg == 1 {
                     let b = coeffs[0];
@@ -747,7 +795,7 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
                     let sign = if b >= 0.0 { "+" } else { "-" };
                     let plain = format!("y = {}x {} {}", fmt_num(k), sign, fmt_num(b.abs()));
                     let latex = format!("y = {}x {} {}", fmt_num(k), sign, fmt_num(b.abs()));
-                    let summary = if xs.len() <= 2 {
+                    let summary = if !is_wls && xs.len() <= 2 {
                         "残差自由度为 0，无法估计标准误".into()
                     } else {
                         format!(
@@ -795,11 +843,13 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
                     (plain, latex, format!("{} 次多项式最小二乘", deg))
                 };
 
-                let mut metadata = model.metadata(&req.fit_type, xs.len());
+                let mut metadata = model.metadata(&req.fit_type, xs.len(), is_wls);
                 if let Some((chi2, rchi2)) = w_stats {
                     metadata["method"] = serde_json::json!("weighted_least_squares");
                     metadata["weighted"] = serde_json::json!(true);
                     metadata["chi2"] = serde_json::json!(chi2);
+                    metadata["r2Weighted"] = serde_json::json!(r2);
+                    metadata["r2Unweighted"] = serde_json::json!(r2_unweighted);
                     metadata["reducedChi2"] = match rchi2 {
                         Some(rc) => serde_json::json!(rc),
                         None => serde_json::Value::Null,
@@ -829,6 +879,9 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
             }
         }
         "exp" => {
+            if sigs.is_some() && warning.is_none() {
+                warning = Some("加权最小二乘仅支持 linear 与 poly 拟合，当前已忽略误差权重".to_string());
+            }
             if ys.iter().any(|&y| y <= 0.0) {
                 return FitResult {
                     warning: Some("指数拟合要求所有有效点 Y > 0".to_string()),
@@ -862,7 +915,7 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
                     } else {
                         format!("a = {}, b = {} ± {}", fmt_num(a), fmt_num(b), fmt_num(se[1]))
                     },
-                    metadata:model.metadata(&req.fit_type,xs.len()),
+                    metadata:model.metadata(&req.fit_type,xs.len(),false),
                     warning,
                 }
             } else {
@@ -870,6 +923,9 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
             }
         }
         "log" => {
+            if sigs.is_some() && warning.is_none() {
+                warning = Some("加权最小二乘仅支持 linear 与 poly 拟合，当前已忽略误差权重".to_string());
+            }
             if xs.iter().any(|&x| x <= 0.0) {
                 return FitResult {
                     warning: Some("对数拟合要求所有有效点 X > 0".to_string()),
@@ -910,7 +966,7 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
                             fmt_num(se[0])
                         )
                     },
-                    metadata:model.metadata(&req.fit_type,xs.len()),
+                    metadata:model.metadata(&req.fit_type,xs.len(),false),
                     warning,
                 }
             } else {
@@ -918,6 +974,9 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
             }
         }
         "power" => {
+            if sigs.is_some() && warning.is_none() {
+                warning = Some("加权最小二乘仅支持 linear 与 poly 拟合，当前已忽略误差权重".to_string());
+            }
             if xs.iter().any(|&x| x <= 0.0) || ys.iter().any(|&y| y <= 0.0) {
                 return FitResult {
                     warning: Some("幂函数拟合要求有效点 X > 0 且 Y > 0".to_string()),
@@ -958,7 +1017,7 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
                     } else {
                         format!("a = {}, b = {} ± {}", fmt_num(a), fmt_num(b), fmt_num(se[1]))
                     },
-                    metadata:model.metadata(&req.fit_type,xs.len()),
+                    metadata:model.metadata(&req.fit_type,xs.len(),false),
                     warning,
                 }
             } else {
@@ -968,10 +1027,16 @@ pub fn compute_fit(req: FitRequest) -> FitResult {
         "spline" => {
             let mut pairs: Vec<(f64, f64)> = xs.into_iter().zip(ys).collect();
             pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let x_span = pairs
+                .first()
+                .zip(pairs.last())
+                .map(|(a, b)| (b.0 - a.0).abs())
+                .unwrap_or(0.0);
+            let tol = (x_span * 1e-12).max(f64::MIN_POSITIVE);
             let mut ux = Vec::new();
             let mut uy = Vec::new();
             for (x, y) in pairs {
-                if ux.last().map_or(true, |&prev: &f64| (x - prev).abs() > 1e-12) {
+                if ux.last().map_or(true, |&prev: &f64| (x - prev).abs() > tol) {
                     ux.push(x);
                     uy.push(y);
                 }
@@ -1075,6 +1140,109 @@ mod tests {
         assert!(parse_series_with_constants("p/0").is_err());
         assert!(parse_series_with_constants("abc").is_err());
         assert!(parse_series_with_constants("1/2").is_err());
+    }
+
+    #[test]
+    fn tiny_scale_linear_and_spline_and_wls_absolute_sigma() {
+        let lin = compute_fit(FitRequest {
+            x: vec![1e-16, 2e-16, 3e-16, 4e-16],
+            y: vec![2e-16, 4e-16, 6e-16, 8e-16],
+            sigma: None,
+            excluded_indices: vec![],
+            fit_type: "linear".into(),
+            degree: 1,
+            extend_left: 0.0,
+            extend_right: 0.0,
+            log_x: false,
+            polar: false,
+            samples: None,
+        });
+        assert!((lin.metadata["parameters"]["slope"]["value"].as_f64().unwrap() - 2.0).abs() < 1e-8);
+
+        let spl = compute_fit(FitRequest {
+            x: vec![1e-13, 2e-13, 3e-13, 4e-13, 5e-13],
+            y: vec![0.0, 1.0, 0.0, -1.0, 0.0],
+            sigma: None,
+            excluded_indices: vec![],
+            fit_type: "spline".into(),
+            degree: 3,
+            extend_left: 0.0,
+            extend_right: 0.0,
+            log_x: false,
+            polar: false,
+            samples: None,
+        });
+        assert!(spl.warning.is_none(), "unexpected spline warning: {:?}", spl.warning);
+        assert!(!spl.fit_y.is_empty());
+
+        // 2-point WLS (dof = 0) with known sigma still reports stdError & normal z=1.96 ci95
+        let w2 = compute_fit(FitRequest {
+            x: vec![0.0, 1.0],
+            y: vec![1.0, 3.0],
+            sigma: Some(vec![0.1, 0.1]),
+            excluded_indices: vec![],
+            fit_type: "linear".into(),
+            degree: 1,
+            extend_left: 0.0,
+            extend_right: 0.0,
+            log_x: false,
+            polar: false,
+            samples: None,
+        });
+        let se_k = w2.metadata["parameters"]["slope"]["stdError"].as_f64().unwrap();
+        let ci = w2.metadata["parameters"]["slope"]["ci95"].as_array().unwrap();
+        assert!((se_k - (0.02_f64).sqrt()).abs() < 1e-9);
+        assert!(((ci[1].as_f64().unwrap() - ci[0].as_f64().unwrap()) / 2.0 - 1.959963984540054 * se_k).abs() < 1e-9);
+        assert!(!w2.params_summary.contains("无法估计"));
+
+        // Short sigma warns explicitly instead of "有效数据点不足"
+        let short = compute_fit(FitRequest {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![1.0, 3.0, 5.0],
+            sigma: Some(vec![0.1, 0.1]),
+            excluded_indices: vec![],
+            fit_type: "linear".into(),
+            degree: 1,
+            extend_left: 0.0,
+            extend_right: 0.0,
+            log_x: false,
+            polar: false,
+            samples: None,
+        });
+        assert!(short.warning.as_deref().unwrap_or("").contains("长度"));
+
+        // exp with sigma emits explicit warning
+        let exp_w = compute_fit(FitRequest {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![1.0, 2.718, 7.389],
+            sigma: Some(vec![0.1, 0.1, 0.1]),
+            excluded_indices: vec![],
+            fit_type: "exp".into(),
+            degree: 1,
+            extend_left: 0.0,
+            extend_right: 0.0,
+            log_x: false,
+            polar: false,
+            samples: None,
+        });
+        assert!(exp_w.warning.as_deref().unwrap_or("").contains("忽略"));
+
+        // Weighted R^2 on outlier dataset stays high (~0.9999), while r2Unweighted is preserved
+        let out_w = compute_fit(FitRequest {
+            x: vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            y: vec![1.02, 2.98, 5.01, 6.99, 9.02, 2.0],
+            sigma: Some(vec![0.12, 0.12, 0.12, 0.12, 0.12, 6.0]),
+            excluded_indices: vec![],
+            fit_type: "linear".into(),
+            degree: 1,
+            extend_left: 0.0,
+            extend_right: 0.0,
+            log_x: false,
+            polar: false,
+            samples: None,
+        });
+        assert!(out_w.r2.unwrap() > 0.999, "expected high weighted R^2, got {:?}", out_w.r2);
+        assert!(out_w.metadata["r2Unweighted"].as_f64().unwrap() < 0.0);
     }
 }
 

@@ -5,12 +5,12 @@
 VeriPlot is an **offline-first, zero-port**, deterministic scientific plotting and quantitative analysis engine (~8.8 MB single binary). All headless rendering paths (`2D`, `stats`, `3D`/`heatmap`) run **100% pure Rust on CPU** with **no WebView2 dependency**.
 
 The canonical executable name is **`veriplot.exe`** (on Windows it may also be renamed freely, e.g., `画个图吧.exe`).
-The primary protocol version is `veriplot/v1`, with full backward compatibility for `drawlogic/v1`.
+The protocol version is `veriplot/v1`.
 
 Three isomorphic interfaces share one core engine:
-1. **Declarative JSON spec `veriplot/v1`** (schema defined in `src/api/schema.ts`, compatible with `drawlogic/v1`)
+1. **Declarative JSON spec `veriplot/v1`** (schema defined in `src/api/schema.ts`)
 2. **Headless CLI**: `--doctor` / `--inspect` / `--validate` / `--example` / `--schema` / `--render` / `--batch` / `--open` / `--mcp`
-3. **In-window JS bridge**: `window.VeriPlotAPI` (alias `window.DrawLogicAPI`)
+3. **In-window JS bridge**: `window.VeriPlotAPI`
 
 ---
 
@@ -20,7 +20,7 @@ Three isomorphic interfaces share one core engine:
 
 When running in a new host or agent sandbox, run `veriplot.exe --doctor` (or MCP tool `check_renderer`). It runs an in-process pure-Rust linear fit and PNG export, verifies the slope, leaves no files behind, and outputs JSON (`engine: "rust-cpu"`, `webviewRequired: false`). Only the interactive desktop GUI uses WebView2.
 
-If a fallback WebView2 path ever stalls (not used by headless exports), it exits with code `78` and emits `WEBVIEW_STARTUP_TIMEOUT` on stderr. Configure the timeout via `VERIPLOT_STARTUP_TIMEOUT_MS` (legacy fallback: `DRAWLOGIC_STARTUP_TIMEOUT_MS`, valid range `1..=120000` ms).
+If a fallback WebView2 path ever stalls (not used by headless exports), it exits with code `78` and emits `WEBVIEW_STARTUP_TIMEOUT` on stderr. Configure the timeout via `VERIPLOT_STARTUP_TIMEOUT_MS` (valid range `1..=120000` ms).
 
 ### TIFF, Single-Channel Grayscale & Atomic Failure Safety
 

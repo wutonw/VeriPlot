@@ -325,9 +325,9 @@ fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, Stri
     let is_en = locale.as_deref() == Some("en");
     let picked = FileDialog::new()
         .set_title(if is_en {
-            "Import Data (CSV / TSV / TXT / DAT)"
+            "Import Data (CSV / TSV / Excel / ODS)"
         } else {
-            "导入科研数据 CSV / TSV / TXT / DAT"
+            "导入科研数据 CSV / TSV / Excel / ODS"
         })
         .add_filter(
             if is_en {
@@ -335,12 +335,53 @@ fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, Stri
             } else {
                 "数据表格文件"
             },
-            &["csv", "tsv", "txt", "dat"],
+            &["csv", "tsv", "txt", "dat", "xlsx", "xls", "xlsb", "ods"],
         )
         .pick_file();
     if let Some(path) = picked {
-        let raw = fs::read_to_string(&path).map_err(|e| format!("读取数据文件失败: {}", e))?;
-        let content = raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_string();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        let content = if matches!(ext.as_str(), "xlsx" | "xls" | "xlsb" | "ods") {
+            let tbl = crate::table::read_path(&path, 0, None)?;
+            let esc = |s: &str| {
+                if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
+                    format!("\"{}\"", s.replace('"', "\"\""))
+                } else {
+                    s.to_string()
+                }
+            };
+            let mut out = String::new();
+            out.push_str(
+                &tbl.parsed
+                    .headers
+                    .iter()
+                    .map(|h| esc(h))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
+            out.push('\n');
+            for r in 0..tbl.parsed.source_rows {
+                let row: Vec<String> = (0..tbl.parsed.columns.len())
+                    .map(|c| {
+                        let v = tbl.parsed.columns[c][r];
+                        if v.is_finite() {
+                            v.to_string()
+                        } else {
+                            String::new()
+                        }
+                    })
+                    .collect();
+                out.push_str(&row.join(","));
+                out.push('\n');
+            }
+            out
+        } else {
+            let raw = fs::read_to_string(&path).map_err(|e| format!("读取数据文件失败: {}", e))?;
+            raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_string()
+        };
         let filename = path
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -435,7 +476,7 @@ pub fn run() {
                 return;
             }
             CliAction::ShowVersion => {
-                println!("VeriPlot 2.0.2 (画个图吧, veriplot/v1)");
+                println!("VeriPlot 2.0.3 (画个图吧, veriplot/v1)");
                 return;
             }
             CliAction::RunMcp => {

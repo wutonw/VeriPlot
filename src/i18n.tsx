@@ -35,7 +35,7 @@ const DICT = {
   saveProject: { zh: '保存工程文件 (.json)', en: 'Save Project (.json)' },
   saveProjectDesc: { zh: '保留全部模式数据、拟合参数与视角', en: 'Preserve data, fit params & 3D camera' },
   importProject: { zh: '导入工程 / 旧版 state.json', en: 'Import Project / Legacy JSON' },
-  importProjectDesc: { zh: '兼容读取旧版存档或 veriplot/v1 JSON', en: 'Supports veriplot/v1, drawlogic/v1 & legacy' },
+  importProjectDesc: { zh: '兼容读取旧版存档或 veriplot/v1 JSON', en: 'Supports veriplot/v1 & legacy projects' },
   apiItem: { zh: 'API / JSON 指令…', en: 'API / JSON Spec…' },
   apiItemDesc: { zh: '复制或粘贴 veriplot/v1 给 AI / CLI 调用', en: 'Copy or paste veriplot/v1 for AI / CLI' },
 

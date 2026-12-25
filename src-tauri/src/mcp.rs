@@ -116,7 +116,7 @@ fn run_render_child(
     args: &Value,
     strict: bool,
 ) -> Result<(bool, u64, Value), String> {
-    let tmp_report = temp_file("drawlogic_mcp_report", "json");
+    let tmp_report = temp_file("veriplot_mcp_report", "json");
 
     let mut cmd = Command::new(exe);
     cmd.arg("--render")
@@ -395,7 +395,7 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 return format_render_response(out_str, bytes, art.report, ok, include_report, extra);
             }
             let tmp_spec =
-                match Pending::bytes(&temp_file("drawlogic_mcp_quick", "json"), spec_text.as_bytes()) {
+                match Pending::bytes(&temp_file("veriplot_mcp_quick", "json"), spec_text.as_bytes()) {
                     Ok(f) => f,
                     Err(e) => return text_result(e, true),
                 };
@@ -499,7 +499,7 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 (PathBuf::from(p), false)
             } else {
                 let cwd = env::current_dir().ok();
-                let tmp = temp_file("drawlogic_mcp_spec", "json");
+                let tmp = temp_file("veriplot_mcp_spec", "json");
                 let mut inline = spec.clone();
                 if let Some(base) = &cwd {
                     resolve_inline_paths(&mut inline, base);
@@ -815,7 +815,7 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 return json_result(&json!({ "ok": true, "engine": "rust-cpu", "outputs": results }), false);
             }
 
-            let tmp_manifest = temp_file("drawlogic_mcp_batch", "json");
+            let tmp_manifest = temp_file("veriplot_mcp_batch", "json");
             let mut manifest = items.clone();
             for job in &mut manifest {
                 for key in ["out", "report", "spec"] {
@@ -873,7 +873,7 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 .get("filePath")
                 .and_then(|v| v.as_str())
                 .map(PathBuf::from)
-                .unwrap_or_else(|| temp_file("drawlogic_live", "json"));
+                .unwrap_or_else(|| temp_file("veriplot_live", "json"));
             if let Some(parent) = target_path.parent() {
                 if !parent.as_os_str().is_empty() {
                     let _ = fs::create_dir_all(parent);
@@ -965,7 +965,20 @@ pub fn run_stdio_mcp() {
         }
         let req: Value = match serde_json::from_str(trimmed) {
             Ok(v) => v,
-            Err(_) => continue,
+            Err(e) => {
+                send_json(
+                    &mut stdout,
+                    &json!({
+                        "jsonrpc": "2.0",
+                        "id": null,
+                        "error": {
+                            "code": -32700,
+                            "message": format!("Parse error: {e}")
+                        }
+                    }),
+                );
+                continue;
+            }
         };
         let id = req.get("id").cloned();
         let method = req.get("method").and_then(|v| v.as_str()).unwrap_or("");
@@ -981,7 +994,7 @@ pub fn run_stdio_mcp() {
                 "capabilities": { "tools": {} },
                 "serverInfo": {
                     "name": "veriplot",
-                    "version": "2.0.2"
+                    "version": "2.0.3"
                 }
             }),
             "ping" => json!({}),

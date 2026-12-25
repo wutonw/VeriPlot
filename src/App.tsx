@@ -60,7 +60,7 @@ import {
   normalizeProjectOrApiInput,
   serializeStateToApiDocV1,
 } from './api/schema';
-import { attachDrawLogicAPI, type CameraPreset3D } from './api/runtime';
+import { attachVeriPlotAPI, type CameraPreset3D } from './api/runtime';
 import { SPRING_DRAG, stepSpring, useAutoResetFeedback } from './utils/spring';
 import { getExportPresetText, getPresetDisplay, useI18n, type Locale } from './i18n';
 import { PlotCanvas, renderPlot2DToCanvas } from './components/PlotCanvas';
@@ -601,15 +601,18 @@ export const App: React.FC = () => {
 
       const renderNormalizedSpec = async (
         content: string,
-        job: { format: 'png' | 'svg' | 'tiff'; grayscale?: boolean; width: number | null; height: number | null; scale: number | null; widthMm?: number | null; dpi?: number | null; wantReport?: boolean; strict?: boolean }
+        job: { format: 'png' | 'svg' | 'tiff' | 'pdf'; grayscale?: boolean; width: number | null; height: number | null; scale: number | null; widthMm?: number | null; dpi?: number | null; wantReport?: boolean; strict?: boolean }
       ): Promise<{ isBinary: boolean; payload: string; reportJson: string | null; strictFailed: boolean }> => {
+        if (job.format === 'pdf') {
+          throw new Error('PDF export is handled by the native Rust CPU renderer');
+        }
         const parsed = JSON.parse(content);
         const norm = normalizeProjectOrApiInput(parsed);
         if (!norm.ok) {
           throw new Error(norm.error || '无法解析输入 JSON');
         }
         const { format } = job;
-        const layout = printLayout(norm.config.exportPreset, job);
+        const layout = printLayout(norm.config.exportPreset, { ...job, format });
         const { width, height, scale } = layout;
         const repInfo = job.wantReport || job.strict ? buildReportJson(norm, format, width, height) : null;
         const report = job.wantReport && repInfo ? JSON.parse(repInfo.reportJson) : null;
@@ -1124,7 +1127,7 @@ export const App: React.FC = () => {
     });
   };
 
-  // 注册 window.DrawLogicAPI 程序化调用接口（供 AI / 脚本 / 自动化控制）
+  // 注册 window.VeriPlotAPI 程序化调用接口（供 AI / 脚本 / 自动化控制）
   const apiStateRef = useRef({
     appMode,
     theme,
@@ -1147,7 +1150,7 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    return attachDrawLogicAPI({
+    return attachVeriPlotAPI({
       getDocument: () =>
         serializeStateToApiDocV1({
           appMode: apiStateRef.current.appMode,

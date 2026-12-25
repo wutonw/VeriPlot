@@ -1,7 +1,7 @@
 //! Publication-grade pure-Rust 2D SVG renderer matching `exporter.ts` + `plotLayout.ts`.
 
 use super::expr::CompiledExpr;
-use super::latex::{esc_xml, estimate_width, render_text_svg, TextOpts, SANS_FONT, SERIF_FONT};
+use super::latex::{esc_xml, estimate_width, render_text_svg, sanitize_color, TextOpts, SANS_FONT, SERIF_FONT};
 use super::{resolve_palette, resolve_palette_name, PrintLayout};
 use crate::math::{compute_fit, parse_series_with_constants, FitRequest};
 use serde_json::{json, Value};
@@ -597,11 +597,12 @@ fn prepare_series(
                 format!("曲线 {}", idx + 1)
             }
         });
-    let color = raw
-        .get("color")
-        .and_then(Value::as_str)
-        .unwrap_or(palette[idx % palette.len()])
-        .to_string();
+    let color = sanitize_color(
+        raw.get("color")
+            .and_then(Value::as_str)
+            .unwrap_or(palette[idx % palette.len()]),
+        palette[idx % palette.len()],
+    );
     let visible = raw.get("visible").and_then(Value::as_bool).unwrap_or(true);
     let right_axis = !is_polar && raw.get("yAxis").and_then(Value::as_str) == Some("right");
     let fit_type = raw.get("fit").and_then(Value::as_str).unwrap_or("line").to_string();
@@ -1977,7 +1978,11 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             for (idx, ann) in anns.iter().enumerate() {
                 let kind = ann.get("type").and_then(Value::as_str).unwrap_or("");
                 let label = ann.get("label").and_then(Value::as_str).unwrap_or("");
-                let ac = ann.get("color").and_then(Value::as_str).unwrap_or(colors.text_secondary);
+                let ac_storage = sanitize_color(
+                    ann.get("color").and_then(Value::as_str).unwrap_or(colors.text_secondary),
+                    colors.text_secondary,
+                );
+                let ac = ac_storage.as_str();
                 let ann_fs = (fonts.point_label * 0.96).round();
                 match kind {
                     "vline" => {
@@ -2537,7 +2542,7 @@ mod tests {
     #[test]
     fn picoampere_residual_ticks_do_not_collapse_to_zero() {
         let doc = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "2d",
             "plot2d": {
                 "showResiduals": true,
@@ -2570,7 +2575,7 @@ mod tests {
     #[test]
     fn narrow_picosecond_offset_axis_has_unique_labels_and_transform() {
         let doc = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "2d",
             "plot2d": {
                 "xLabel": "时间 $t$ (s)",
@@ -2657,5 +2662,29 @@ mod tests {
             }
         }
         assert!(!plain.contains("begincases") && plain.contains('{') && plain.contains("x(t)") && plain.contains("y(t)"), "plain={plain}");
+    }
+
+    #[test]
+    fn sanitizes_malicious_series_and_annotation_colors() {
+        let doc = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "2d",
+            "plot2d": {
+                "annotations": [{
+                    "type": "vline", "x": 1.0, "label": "Ref",
+                    "color": "#ff0000\" onmouseover=\"alert(1)"
+                }],
+                "series": [{
+                    "name": "XSS",
+                    "color": "#1f77b4\" onclick=\"alert(1)",
+                    "x": [0, 1, 2], "y": [1, 2, 3]
+                }]
+            }
+        });
+        let job = options_from_args(&json!({"width": 600, "height": 400, "scale": 1}), Path::new("xss.svg"), false).unwrap();
+        let layout = PrintLayout::compute(&doc, &job).unwrap();
+        let (svg, _, ok, _) = render_plot2d(&doc, &layout).unwrap();
+        assert!(ok);
+        assert!(!svg.contains("onclick=") && !svg.contains("onmouseover="), "XSS leaked into plot2d svg: {svg}");
     }
 }

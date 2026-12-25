@@ -13,10 +13,10 @@ exe = Path(sys.argv[1] if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (
 
 def run(*args, expire=False, data=None):
     env=os.environ.copy()
-    env.pop('DRAWLOGIC_STARTUP_TIMEOUT_MS',None)
+    env.pop('VERIPLOT_STARTUP_TIMEOUT_MS',None)
     env.pop('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS',None)
     if expire:
-        env['DRAWLOGIC_STARTUP_TIMEOUT_MS']='1'
+        env['VERIPLOT_STARTUP_TIMEOUT_MS']='1'
     t=time.monotonic()
     p=subprocess.run([exe,*args],cwd=d,env=env,capture_output=True,input=data,
                      creationflags=subprocess.CREATE_NO_WINDOW,timeout=18)
@@ -37,9 +37,9 @@ def rpc(tool,expire=True,**kwargs):
         assert res['ok'],res
     print(tool,res.get('code','OK'))
 
-with tempfile.TemporaryDirectory(prefix='DrawLogic 验证 ') as directory:
+with tempfile.TemporaryDirectory(prefix='VeriPlot 验证 ') as directory:
     d=Path(directory)
-    spec={'apiVersion':'drawlogic/v1','mode':'2d','plot2d':{'series':[dict(x=[0,1,2],y=[3,5,7],fit='linear')]}}
+    spec={'apiVersion':'veriplot/v1','mode':'2d','plot2d':{'series':[dict(x=[0,1,2],y=[3,5,7],fit='linear')]}}
     batch=[dict(spec='s.json',out='test.png',report='r.json')]
     originals={'s.json':json.dumps(spec),'b.json':json.dumps(batch),'r.json':'{}','test.png':'old','iv.csv':'x,y\n0,1\n1,3\n2,5\n'}
     for k,v in originals.items():(d/k).write_text(v,encoding='utf8')

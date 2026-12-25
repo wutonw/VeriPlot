@@ -45,7 +45,7 @@ raw = ('\ufeff# Example\n"time, s","U, V",note\n0,1,"note, one"\n'
 ins = json.loads(cli('--inspect','input.csv','--sample-rows','3'))
 check('multiline, escaped quote and header delimiters',ins['columnCount']==3 and ins['rowCount']==6 and
       ins['sampleRows'][1]['note']=='a "quote"\n# inside a note' and ins['skippedCommentLines']==1)
-spec = dict(apiVersion='drawlogic/v1',mode='2d',style='paper',title='Calibration',
+spec = dict(apiVersion='veriplot/v1',mode='2d',style='paper',title='Calibration',
             plot2d=dict(xLabel='Time (s)',yLabel='Voltage (V)',series=[
                 dict(csv='input.csv',xCol='time, s',yCol='U, V',name='Sensor',fit='linear')]))
 save('project.json',spec)
@@ -97,6 +97,6 @@ save('fail.json',[dict(spec='project.json',out='first.svg',report='first.json'),
 cli('--batch','fail.json',fail=True)
 check('failure in second batch item does not publish first item',
       (out/'first.svg').read_bytes()==b'previous svg' and not (out/'first.json').exists())
-check('staging files cleaned up',not list(out.glob('.drawlogic-*')))
+check('staging files cleaned up',not list(out.glob('.veriplot-*')))
 
 

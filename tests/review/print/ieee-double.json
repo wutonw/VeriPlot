@@ -1,5 +1,5 @@
 {
-  "apiVersion": "drawlogic/v1",
+  "apiVersion": "veriplot/v1",
   "mode": "2d",
   "plot2d": {
     "legendPos": "top-left",

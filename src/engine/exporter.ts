@@ -28,6 +28,15 @@ function escXml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function sanitizeColor(raw: string | undefined, fallback = '#1f77b4'): string {
+  const s = (raw ?? '').trim();
+  if (!s || s.length > 64) return fallback;
+  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s)) return s;
+  if (/^(rgb|rgba|hsl|hsla)\([0-9\s,.%/+\-]+\)$/i.test(s)) return s;
+  if (/^[a-zA-Z]{3,24}$/.test(s)) return s;
+  return fallback;
+}
+
 function buildMarkerSvg(
   shape: MarkerShape,
   sx: number,
@@ -172,7 +181,7 @@ export function buildPlotSvg(
           pen = true;
         }
         if (d.length > 1) {
-          parts.push(`<path d="${d.join(' ')}" fill="none" stroke="${curve.color}" stroke-width="${(curve.lineWidth * 1.15).toFixed(1)}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
+          parts.push(`<path d="${d.join(' ')}" fill="none" stroke="${sanitizeColor(curve.color)}" stroke-width="${(curve.lineWidth * 1.15).toFixed(1)}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
         }
       } else if (curve.fitType === 'line' && fit.x.length > 1) {
         const d = fit.x
@@ -181,7 +190,7 @@ export function buildPlotSvg(
             return `${i === 0 ? 'M' : 'L'}${(cx + Math.cos(th) * r).toFixed(1)},${(cy - Math.sin(th) * r).toFixed(1)}`;
           })
           .join(' ');
-        parts.push(`<path d="${d}" fill="none" stroke="${curve.color}" stroke-width="${(curve.lineWidth * 1.15).toFixed(1)}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
+        parts.push(`<path d="${d}" fill="none" stroke="${sanitizeColor(curve.color)}" stroke-width="${(curve.lineWidth * 1.15).toFixed(1)}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
       }
       const excluded = new Set(curve.excludedIndices);
       const mr = Math.max(0, curve.markerSize * fonts.scale);
@@ -193,8 +202,8 @@ export function buildPlotSvg(
         if (mr > 0) {
           parts.push(
             excluded.has(i)
-              ? buildMarkerSvg(shape, px, py, mr, colors.plotBg, curve.color, 1.6, 0.45)
-              : buildMarkerSvg(shape, px, py, mr, curve.color, colors.plotBg, 1.4)
+              ? buildMarkerSvg(shape, px, py, mr, colors.plotBg, sanitizeColor(curve.color), 1.6, 0.45)
+              : buildMarkerSvg(shape, px, py, mr, sanitizeColor(curve.color), colors.plotBg, 1.4)
           );
         }
       }
@@ -268,7 +277,7 @@ export function buildPlotSvg(
           prevSy = sy;
         }
         if (segs.length > 1) {
-          parts.push(`<path d="${segs.join(' ')}" fill="none" stroke="${curve.color}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
+          parts.push(`<path d="${segs.join(' ')}" fill="none" stroke="${sanitizeColor(curve.color)}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
         }
       } else if ((curve.fitType === 'line' || curve.fitType === 'step') && fit.x.length > 1) {
         const segs: string[] = [];
@@ -293,7 +302,7 @@ export function buildPlotSvg(
           prevSy = sy;
         }
         if (segs.length > 1) {
-          parts.push(`<path d="${segs.join(' ')}" fill="none" stroke="${curve.color}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
+          parts.push(`<path d="${segs.join(' ')}" fill="none" stroke="${sanitizeColor(curve.color)}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`);
         }
       }
 
@@ -311,15 +320,15 @@ export function buildPlotSvg(
           const yTop = mapYToScreen(yv + err, main, cVp, cLogY, cInvY);
           const yBot = mapYToScreen(cLogY ? Math.max(1e-9, yv - err) : yv - err, main, cVp, cLogY, cInvY);
           const cap = 4.5 * fonts.scale;
-          parts.push(`<line x1="${sx.toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${curve.color}" stroke-width="1.4" opacity="0.72"/>`);
-          parts.push(`<line x1="${(sx - cap).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(sx + cap).toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${curve.color}" stroke-width="1.4" opacity="0.72"/>`);
-          parts.push(`<line x1="${(sx - cap).toFixed(1)}" y1="${yBot.toFixed(1)}" x2="${(sx + cap).toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${curve.color}" stroke-width="1.4" opacity="0.72"/>`);
+          parts.push(`<line x1="${sx.toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${sanitizeColor(curve.color)}" stroke-width="1.4" opacity="0.72"/>`);
+          parts.push(`<line x1="${(sx - cap).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(sx + cap).toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${sanitizeColor(curve.color)}" stroke-width="1.4" opacity="0.72"/>`);
+          parts.push(`<line x1="${(sx - cap).toFixed(1)}" y1="${yBot.toFixed(1)}" x2="${(sx + cap).toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${sanitizeColor(curve.color)}" stroke-width="1.4" opacity="0.72"/>`);
         }
         if (mr > 0) {
           parts.push(
             excluded.has(i)
-              ? buildMarkerSvg(shape, sx, sy, mr, colors.plotBg, curve.color, 1.7, 0.45)
-              : buildMarkerSvg(shape, sx, sy, mr, curve.color, colors.plotBg, 1.4)
+              ? buildMarkerSvg(shape, sx, sy, mr, colors.plotBg, sanitizeColor(curve.color), 1.7, 0.45)
+              : buildMarkerSvg(shape, sx, sy, mr, sanitizeColor(curve.color), colors.plotBg, 1.4)
           );
         }
 
@@ -331,7 +340,7 @@ export function buildPlotSvg(
                 ? fmtSci(xv, 2)
                 : fmtSci(yv, 2);
           parts.push(
-            `<text x="${sx.toFixed(1)}" y="${(sy - mr - 6).toFixed(1)}" text-anchor="middle" fill="${curve.color}" font-family="${serifTickFont}" font-size="${fonts.pointLabel}">${escXml(lbl)}</text>`
+            `<text x="${sx.toFixed(1)}" y="${(sy - mr - 6).toFixed(1)}" text-anchor="middle" fill="${sanitizeColor(curve.color)}" font-family="${serifTickFont}" font-size="${fonts.pointLabel}">${escXml(lbl)}</text>`
           );
         }
       }
@@ -341,7 +350,7 @@ export function buildPlotSvg(
     const anns = config.annotations ?? [];
     for (let idx = 0; idx < anns.length; idx++) {
       const ann = anns[idx];
-      const ac = ann.color || colors.textSecondary;
+      const ac = sanitizeColor(ann.color, colors.textSecondary);
       const annFs = Math.round(fonts.pointLabel * 0.96);
       if (ann.type === 'vline' && typeof ann.x === 'number' && Number.isFinite(ann.x)) {
         if (isLogX && ann.x <= 0) continue;
@@ -446,7 +455,7 @@ export function buildPlotSvg(
     // 右 Y 轴刻度与标签
     if (hasRight) {
       const rightEntry = entries.find((e) => e.curve.visible && e.curve.yAxis === 'right');
-      const rColor = rightEntry?.curve.color ?? colors.textPrimary;
+      const rColor = sanitizeColor(rightEntry?.curve.color, colors.textPrimary);
       parts.push(`<line x1="${main.right}" y1="${main.top}" x2="${main.right}" y2="${main.bottom}" stroke="${rColor}" stroke-width="1.6"/>`);
       for (const t of y2Ticks) {
         const sy = mapYToScreen(t.value, main, y2Vp, false, invY2);
@@ -509,8 +518,8 @@ export function buildPlotSvg(
           if (excluded.has(i) || (isLogX && fit.x[i] <= 0)) continue;
           const sx = mapXToScreen(fit.x[i], residual, viewport, isLogX, invX);
           const sy = mapYToScreen(fit.residuals[i] ?? 0, residual, resVp, false, false);
-          parts.push(`<line x1="${sx.toFixed(1)}" y1="${yZero.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${curve.color}" stroke-width="1.5" opacity="0.65"/>`);
-          parts.push(`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="4" fill="${curve.color}"/>`);
+          parts.push(`<line x1="${sx.toFixed(1)}" y1="${yZero.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${sanitizeColor(curve.color)}" stroke-width="1.5" opacity="0.65"/>`);
+          parts.push(`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="4" fill="${sanitizeColor(curve.color)}"/>`);
         }
       }
       parts.push(`</g>`);
@@ -590,7 +599,7 @@ export function buildPlotSvg(
       }
       if (e.curve.kind !== 'formula' && (e.curve.markerSize ?? 5.0) > 0) {
         parts.push(
-          buildMarkerSvg(e.curve.markerShape ?? 'circle', bx + 12 + (sampleW - 6) / 2, cy, 4.2, e.curve.color, colors.badgeBg, 1.0)
+          buildMarkerSvg(e.curve.markerShape ?? 'circle', bx + 12 + (sampleW - 6) / 2, cy, 4.2, sanitizeColor(e.curve.color), colors.badgeBg, 1.0)
         );
       }
       parts.push(

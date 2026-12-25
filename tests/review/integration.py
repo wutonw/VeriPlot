@@ -30,7 +30,7 @@ def png(path):
     return list(pixels),dpi
 (out/'wave.tsv').write_text('t\tA\tE\n\t200\t1\n0\t1\t0.2\n1\t3\t0.3\n2\t5\t0.4\n',encoding='utf8')
 row=dict(csv='wave.tsv',xCol='t',yCol='A',errCol='E',fit='linear')
-spec=dict(apiVersion='drawlogic/v1',mode='2d',plot2d=dict(series=[row]))
+spec=dict(apiVersion='veriplot/v1',mode='2d',plot2d=dict(series=[row]))
 save('spec.json',spec)
 src=(out/'spec.json').read_bytes()
 invoke('--render','spec.json','--out','x.png','--report','./spec.json',fail=True)

@@ -100,7 +100,7 @@ export interface BatchRenderItem {
   index: number;
   label: string;
   content: string;
-  format: 'png' | 'svg' | 'tiff';
+  format: 'png' | 'svg' | 'tiff' | 'pdf';
   width: number | null;
   height: number | null;
   scale: number | null;
@@ -116,7 +116,7 @@ export interface StartupTask {
   filename: string;
   content: string;
   renderJob?: {
-    format: 'png' | 'svg' | 'tiff';
+    format: 'png' | 'svg' | 'tiff' | 'pdf';
     width: number | null;
     height: number | null;
     scale: number | null;

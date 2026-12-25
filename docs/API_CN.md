@@ -4,12 +4,12 @@
 
 VeriPlot（画个图吧 2.0）是**离线优先、零后台端口**的轻量化确定性科研绘图与定量分析引擎（约 8.8 MB，无头路径零 WebView2 依赖）。
 对外发布可执行文件名为 **`veriplot.exe`**（Windows 下亦可按需重命名为 `画个图吧.exe`）。
-协议主版本为 `veriplot/v1`，并完全向后兼容旧版 `drawlogic/v1`。
+协议版本为 `veriplot/v1`。
 为了方便 AI Agent、Python 脚本与实验流水线直接调用，内置了三层同构接口：
 
-1. **声明式 JSON 协议 `veriplot/v1`**（定义见 `src/api/schema.ts`，兼容 `drawlogic/v1`）
+1. **声明式 JSON 协议 `veriplot/v1`**（定义见 `src/api/schema.ts`）
 2. **命令行 CLI**：`--schema` / `--open` / `--render` / `--batch` / `--inspect` / `--validate`（无须常驻 HTTP 服务）
-3. **前端程序化桥接**：`window.VeriPlotAPI`（同时保留 `window.DrawLogicAPI` 别名）
+3. **前端程序化桥接**：`window.VeriPlotAPI`
 
 ---
 
@@ -19,7 +19,7 @@ VeriPlot（画个图吧 2.0）是**离线优先、零后台端口**的轻量化�
 
 第一次在 Agent 的命令环境里使用时运行 `veriplot.exe --doctor`，或调用 MCP 的 `check_renderer`（无参数）。它会在进程内用纯 Rust CPU 引擎完成一次线性拟合、PNG 导出与斜率核验，结果为 JSON（`engine: "rust-cpu"`、`webviewRequired: false`），不保留探针文件。2D、统计图与 3D/场图（曲面、3D 散点、2D 热力等高线）的无头导出均完全脱离 WebView2；仅交互式桌面 GUI 按需使用 WebView2。
 
-`--render` 和 `--batch` 若在极端情况下走 WebView2 路径（当前无头导出已全部纯 Rust 化），默认 10 秒未收到响应时退出码为 78，标准错误输出包含 `WEBVIEW_STARTUP_TIMEOUT`。慢机器可将本次进程的 `VERIPLOT_STARTUP_TIMEOUT_MS`（亦兼容 `DRAWLOGIC_STARTUP_TIMEOUT_MS`）设置为 20000（有效范围 1 至 120000 毫秒）。
+`--render` 和 `--batch` 若在极端情况下走 WebView2 路径（当前无头导出已全部纯 Rust 化），默认 10 秒未收到响应时退出码为 78，标准错误输出包含 `WEBVIEW_STARTUP_TIMEOUT`。慢机器可将本次进程的 `VERIPLOT_STARTUP_TIMEOUT_MS`设置为 20000（有效范围 1 至 120000 毫秒）。
 
 如果 `--doctor` 失败，请停止反复渲染，保留工程、批量清单和报错。用户可在普通 Windows 终端运行同一命令做对照。请勿自动关闭浏览器沙箱或更改系统环境变量。
 

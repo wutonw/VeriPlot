@@ -35,7 +35,7 @@ for kind in ['surface','heatmap']:
                       xRange=[-2,2],yRange=[-2,2],fullBleed=True,gridN=180,showWireframe=True))
 jobs = []
 for name,spec in specs.items():
-    spec['apiVersion']='drawlogic/v1'
+    spec['apiVersion']='veriplot/v1'
     for ext in ('svg','png'):
         dest=name+'.'+ext
         jobs.append(dict(spec=spec,out=dest,report=dest+'.json',width=1200,height=800,scale=1))

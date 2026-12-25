@@ -14,7 +14,7 @@ VeriPlot 2.0 (画个图吧) - 面向 AI Agent 的轻量级确定性科研绘图�
 
 用法:
   veriplot.exe                          启动桌面工作台
-  veriplot.exe <file.json>              打开工程或 veriplot/v1（兼容 drawlogic/v1）JSON（支持热重载）
+  veriplot.exe <file.json>              打开工程或 veriplot/v1JSON（支持热重载）
   veriplot.exe --open <file.json>       同上（AI 改写磁盘 JSON 后窗口自动刷新）
   veriplot.exe --render <spec.json|-> --out <plot.png|plot.svg|plot.pdf|plot.tif> [--report <metrics.json>] [--strict] [--width 1200] [--height 800] [--scale 2.5] [--width-mm 89 --dpi 600] [--grayscale]
   veriplot.exe --batch <manifest.json> [--strict]  单进程批量静默渲染多张图表（支持每项 report）
@@ -353,6 +353,8 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
             other if !other.starts_with('-') => {
                 if open_path.is_none() && render_in.is_none() && batch_in.is_none() {
                     open_path = Some(PathBuf::from(other));
+                } else {
+                    return CliAction::Error(format!("多余的位置参数: {} (使用 --help 查看用法)", other));
                 }
             }
             unknown => {
@@ -435,7 +437,7 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
             Ok(f) => f,
             Err(e) => return CliAction::Error(e),
         };
-        if grayscale && format == "svg" {
+        if grayscale && matches!(format.as_str(), "svg" | "pdf") {
             return CliAction::Error("--grayscale 仅支持 PNG 和 TIFF".into());
         }
         if width_mm.is_some() && scale.is_some() {
@@ -756,7 +758,7 @@ fn col_to_json_array_raw(vals: &[f64]) -> Value {
     )
 }
 
-/// 在 Rust 侧将 drawlogic/v1 JSON 中的 "csv" 文件引用展开为纯数值数组（AI 零 Token 搬运万行实验数据）
+/// 在 Rust 侧将 veriplot/v1 JSON 中的 "csv" 文件引用展开为纯数值数组（AI 零 Token 搬运万行实验数据）
 /// 同时将“科研拟合/统计数据源”与“渲染降采样数据”彻底解耦：默认 analysisSource='raw'。
 pub fn csv_inputs(doc: &Value, base: &Path) -> Vec<PathBuf> {
     let mut inputs = Vec::new();
@@ -1363,7 +1365,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let manifest = dir.path().join("batch.json");
         let spec_ok = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "2d",
             "plot2d": { "series": [{ "x": [0, 1, 2], "y": [1, 3, 5], "fit": "linear" }] }
         });
@@ -1376,7 +1378,7 @@ mod tests {
         assert!(load_batch_from_manifest(&bad_type, false).is_err());
 
         let spec_warn = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "2d",
             "plot2d": { "series": [{ "x": [0, 1], "y": [1, 3], "fit": "linear" }] },
             "extraIgnored": true
@@ -1404,5 +1406,10 @@ mod tests {
         assert!(matches!(parse_cli_args_from(&args), CliAction::Doctor));
         let conflict = vec!["--doctor".to_string(), "--mcp".to_string()];
         assert!(matches!(parse_cli_args_from(&conflict), CliAction::Error(_)));
+
+        let extra_pos = vec!["--render".into(), "a.json".into(), "--out".into(), "b.png".into(), "extra.json".into()];
+        assert!(matches!(parse_cli_args_from(&extra_pos), CliAction::Error(_)));
+        let pdf_gray = vec!["--render".into(), "a.json".into(), "--out".into(), "b.pdf".into(), "--grayscale".into()];
+        assert!(matches!(parse_cli_args_from(&pdf_gray), CliAction::Error(_)));
     }
 }

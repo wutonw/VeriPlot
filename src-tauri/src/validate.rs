@@ -1,4 +1,4 @@
-//! 结构化 veriplot/v1（兼容 drawlogic/v1）参数校验器（零静默失败 + Levenshtein 拼写纠错建议）
+//! 结构化 veriplot/v1 参数校验器（零静默失败 + Levenshtein 拼写纠错建议）
 
 use crate::api::{find_csv_col, resolve_rel_path, CsvCache};
 use serde::Serialize;
@@ -123,6 +123,36 @@ fn push_warning(
         allowed: None,
         suggestion,
     });
+}
+
+fn check_color(val: Option<&Value>, path: &str, errors: &mut Vec<ValidationIssue>) {
+    let Some(v) = val else { return };
+    if v.is_null() {
+        return;
+    }
+    let Some(s) = v.as_str() else {
+        push_error(
+            errors,
+            "INVALID_TYPE",
+            path,
+            "颜色值必须是字符串",
+            Some(v.clone()),
+            None,
+            None,
+        );
+        return;
+    };
+    if !crate::native::latex::is_valid_css_color(s) {
+        push_error(
+            errors,
+            "INVALID_COLOR",
+            path,
+            format!("无效的颜色值 '{s}'（仅允许 hex、rgb()/hsl() 或标准英文颜色名）"),
+            Some(v.clone()),
+            None,
+            Some("#1f77b4".into()),
+        );
+    }
 }
 
 fn check_enum(val: Option<&Value>, path: &str, allowed: &[&str], errors: &mut Vec<ValidationIssue>) {
@@ -560,17 +590,17 @@ pub fn validate_spec_value(root: &Value, base_dir: Option<&Path>, strict: bool) 
         };
     }
 
-    // 检查 apiVersion（支持 veriplot/v1 并向后兼容 drawlogic/v1）
+    // 检查 apiVersion（仅接受 veriplot/v1）
     match obj.get("apiVersion") {
-        Some(v) if matches!(v.as_str(), Some("veriplot/v1") | Some("drawlogic/v1")) => {}
+        Some(v) if v.as_str() == Some("veriplot/v1") => {}
         Some(v) => {
             push_error(
                 &mut errors,
                 "INVALID_API_VERSION",
                 "apiVersion",
-                "apiVersion 必须为 'veriplot/v1'（兼容 'drawlogic/v1'）",
+                "apiVersion 必须为 'veriplot/v1'",
                 Some(v.clone()),
-                Some(&["veriplot/v1", "drawlogic/v1"]),
+                Some(&["veriplot/v1"]),
                 Some("veriplot/v1".into()),
             );
         }
@@ -584,9 +614,9 @@ pub fn validate_spec_value(root: &Value, base_dir: Option<&Path>, strict: bool) 
                 &mut errors,
                 "MISSING_FIELD",
                 "apiVersion",
-                "缺少必填字段 apiVersion（取值 'veriplot/v1'，兼容 'drawlogic/v1'）",
+                "缺少必填字段 apiVersion（取值 'veriplot/v1'）",
                 None,
-                Some(&["veriplot/v1", "drawlogic/v1"]),
+                Some(&["veriplot/v1"]),
                 sug,
             );
         }
@@ -773,6 +803,7 @@ fn validate_plot2d(
                 &["left", "right"],
                 errors,
             );
+            check_color(a.get("color"), &format!("{}.color", ap), errors);
             match a.get("type").and_then(|v| v.as_str()) {
                 Some("vline") if a.get("x").and_then(|v| v.as_f64()).is_none() => {
                     push_error(
@@ -916,6 +947,7 @@ fn validate_plot2d(
                 continue;
             };
             check_unknown_keys(s, &sp, SER_KEYS, warnings);
+            check_color(s.get("color"), &format!("{}.color", sp), errors);
             check_enum(
                 s.get("fit"),
                 &format!("{}.fit", sp),
@@ -1374,6 +1406,12 @@ fn validate_stats(
         "horizontal",
     ];
     check_unknown_keys(st, "stats", ST_KEYS, warnings);
+    check_color(st.get("histColor"), "stats.histColor", errors);
+    if let Some(pie_cols) = st.get("pieColors").and_then(Value::as_array) {
+        for (i, c) in pie_cols.iter().enumerate() {
+            check_color(Some(c), &format!("stats.pieColors[{i}]"), errors);
+        }
+    }
     check_enum(st.get("kind"), "stats.kind", &["bar", "histogram", "pie"], errors);
     check_range(st.get("bins"), "stats.bins", 0.0, 60.0, errors);
 
@@ -1443,6 +1481,7 @@ fn validate_stats(
                 .unwrap_or(false);
             if let Some(rows) = st.get("series").and_then(Value::as_array) {
                 for (i, row) in rows.iter().enumerate() {
+                    check_color(row.get("color"), &format!("stats.series[{i}].color"), errors);
                     numeric_values(
                         row.get("values"),
                         &format!("stats.series[{i}].values"),
@@ -1584,6 +1623,11 @@ fn validate_field3d(
         errors,
     );
     check_enum(f.get("shading"), "field3d.shading", &["smooth", "matte"], errors);
+    if let Some(custom_cols) = f.get("customColormap").and_then(Value::as_array) {
+        for (i, c) in custom_cols.iter().enumerate() {
+            check_color(Some(c), &format!("field3d.customColormap[{i}]"), errors);
+        }
+    }
     check_range(f.get("viewSpan"), "field3d.viewSpan", 0.2, 1000.0, errors);
     check_range(f.get("gridN"), "field3d.gridN", 48.0, 180.0, errors);
     check_range(f.get("contourLevels"), "field3d.contourLevels", 4.0, 24.0, errors);
@@ -1747,15 +1791,21 @@ mod tests {
     #[test]
     fn bad_error_bars_and_unpaired_numbers_fail() {
         for err in [json!([1, 2]), json!([-1, 0, 1]), json!([1, null, 2])] {
-            let doc = json!({"apiVersion":"drawlogic/v1","mode":"2d","plot2d":{"series":[
+            let doc = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[
                 {"x":[1,2,3],"y":[4,5,6],"errY":err}
             ]}});
             assert!(!validate_spec_value(&doc, None, true).ok);
         }
-        let doc = json!({"apiVersion":"drawlogic/v1","mode":"2d","plot2d":{"series":[
+        let doc = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[
             {"x":[1,null,3],"y":[null,5,6]}
         ]}});
         assert!(!validate_spec_value(&doc, None, true).ok);
+
+        let xss = json!({"apiVersion":"veriplot/v1","mode":"2d","plot2d":{"series":[
+            {"x":[1,2],"y":[3,4],"color":"#1f77b4\" onclick=\"alert(1)"}
+        ]}});
+        let rep = validate_spec_value(&xss, None, true);
+        assert!(!rep.ok && rep.errors.iter().any(|e| e.code == "INVALID_COLOR"));
     }
 
     #[test]

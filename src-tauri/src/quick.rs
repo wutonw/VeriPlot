@@ -43,15 +43,20 @@ fn validate_options(task: &str, args: &Value) -> Result<(), Value> {
         }
         let valid = match k {
             "bins" => v.as_u64().is_some_and(|n| n <= 60),
-            "downsample" | "dpi" | "width" | "height" => v.is_u64(),
+            "downsample" => v.is_u64(),
+            "width" => v.as_u64().is_some_and(|n| (320..=4800).contains(&n)),
+            "height" => v.as_u64().is_some_and(|n| (240..=3600).contains(&n)),
+            "dpi" => v.as_u64().is_some_and(|n| (36..=2400).contains(&n)),
+            "scale" => v.as_f64().is_some_and(|n| n.is_finite() && (0.5..=4.0).contains(&n)),
             "showNormal" | "grayscale" | "includeReport" => v.is_boolean(),
-            "scale" | "widthMm" | "cutoffHz" => v.as_f64().is_some_and(|n| n > 0.0),
+            "widthMm" | "cutoffHz" => v.as_f64().is_some_and(|n| n.is_finite() && n > 0.0),
             "yCols" => v
                 .as_array()
                 .is_some_and(|a| !a.is_empty() && a.iter().all(|x| x.is_string() || x.is_u64())),
             "x" | "y" | "error" | "freq" | "gain" | "phase" | "col" | "sheet" => v.is_string() || v.is_u64(),
             "style" => v.as_str().is_some_and(|s| matches!(s, "paper" | "report" | "match" | "nature" | "ieee" | "acs")),
             "palette" => v.as_str().is_some_and(|s| matches!(s, "default" | "okabe-ito" | "tol-bright" | "nature" | "ieee" | "grayscale")),
+            "exportPreset" => v.as_str().is_some_and(|s| matches!(s, "standard" | "ieee-single" | "ieee-double" | "square")),
             _ => v.is_string(),
         };
         if !valid {
@@ -211,7 +216,7 @@ pub fn build_quick_plot_spec(args: &Value) -> Result<Value, Value> {
         .unwrap_or("standard");
     let title_override = args.get("title").and_then(|v| v.as_str());
 
-    let mut result = match task {
+    let mut result: Value = (match task {
         "linear_fit" => {
             if parsed.columns.len() < 2 {
                 return Err(json!({
@@ -313,6 +318,14 @@ pub fn build_quick_plot_spec(args: &Value) -> Result<Value, Value> {
             let fi = pick_col("freq", &["freq", "hz", "f_"], "频率")?;
             let gi = pick_col("gain", &["gain", "mag", "db"], "增益")?;
             let pi = pick_col("phase", &["phase", "deg", "angle"], "相位")?;
+            if fi == gi || fi == pi || gi == pi {
+                return Err(json!({
+                    "ok": false,
+                    "code": "CONFLICTING_COLUMNS",
+                    "path": "bode",
+                    "message": "bode 的 freq、gain、phase 必须指向三个不同的列"
+                }));
+            }
 
             let mut anns = Vec::new();
             if let Some(fc) = args.get("cutoffHz").and_then(|v| v.as_f64()) {
@@ -484,32 +497,8 @@ pub fn build_quick_plot_spec(args: &Value) -> Result<Value, Value> {
             }
         }
 
-        _ => {
-            const ALLOWED: &[&str] = &["linear_fit", "bode", "histogram", "waveform"];
-            let lower = task.trim().to_ascii_lowercase();
-            let alias = match lower.as_str() {
-                "linear" | "fit" | "iv" | "iv_fit" | "regression" | "ols" => Some("linear_fit"),
-                "hist" | "distribution" | "dist" => Some("histogram"),
-                "wave" | "scope" | "signal" | "line" => Some("waveform"),
-                "freq" | "gain" | "phase" | "rc" | "bode_plot" => Some("bode"),
-                _ => None,
-            };
-            let suggestion = suggest_closest(task, ALLOWED)
-                .or_else(|| alias.map(str::to_string))
-                .unwrap_or_else(|| {
-                    "可选 task: linear_fit / bode / histogram / waveform；其余图种（如散点、饼图、柱状图、FTIR、3D）请改用 render_plot（可先调用 get_example）".into()
-                });
-            Err(json!({
-                "ok": false,
-                "code": "UNKNOWN_TASK",
-                "path": "task",
-                "received": task,
-                "allowed": ALLOWED,
-                "suggestion": suggestion,
-                "message": format!("未知快捷任务 '{}'", task)
-            }))
-        }
-    }?;
+        _ => unreachable!("task already validated against ALLOWED_TASKS"),
+    } as Result<Value, Value>)?;
     if let Some(p) = palette_opt {
         result["palette"] = Value::String(p.to_string());
     }
@@ -551,6 +540,24 @@ mod tests {
         assert!(validate_options("waveform", &json!({"y":"B"})).is_err());
         assert!(validate_options("waveform", &json!({"yCols":["B"]})).is_ok());
         assert!(validate_options("linear_fit", &json!({"width_mm":89})).is_err());
+        assert!(validate_options("linear_fit", &json!({"exportPreset":"bogus"})).is_err());
+        assert!(validate_options("linear_fit", &json!({"exportPreset":"ieee-single"})).is_ok());
+        assert!(validate_options("linear_fit", &json!({"width":100})).is_err());
+        assert!(validate_options("linear_fit", &json!({"dpi":10})).is_err());
+        assert!(validate_options("linear_fit", &json!({"scale":10.0})).is_err());
+    }
+    #[test]
+    fn bode_rejects_duplicate_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv_p = dir.path().join("b.csv");
+        std::fs::write(&csv_p, "freq,gain,phase\n100,0,0\n1000,-3,-45\n").unwrap();
+        let err = build_quick_plot_spec(&json!({
+            "task": "bode",
+            "file": csv_p.to_string_lossy(),
+            "freq": 0, "gain": 0, "phase": 0
+        }))
+        .unwrap_err();
+        assert_eq!(err["code"], "CONFLICTING_COLUMNS");
     }
     #[test]
     fn unknown_task_always_returns_actionable_suggestion() {

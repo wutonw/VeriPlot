@@ -223,13 +223,28 @@ impl Expr {
     }
 }
 
+const MAX_EXPR_DEPTH: usize = 128;
+
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     allow_y: bool,
+    depth: usize,
 }
 
 impl Parser {
+    fn enter(&mut self) -> Result<(), String> {
+        self.depth += 1;
+        if self.depth > MAX_EXPR_DEPTH {
+            return Err(format!("表达式嵌套层级过深（上限 {MAX_EXPR_DEPTH} 层）"));
+        }
+        Ok(())
+    }
+
+    fn leave(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
     fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.pos)
     }
@@ -285,12 +300,18 @@ impl Parser {
     fn parse_unary(&mut self) -> Result<Expr, String> {
         match self.peek() {
             Some(Token::Plus) => {
+                self.enter()?;
                 self.next();
-                self.parse_unary()
+                let res = self.parse_unary();
+                self.leave();
+                res
             }
             Some(Token::Minus) => {
+                self.enter()?;
                 self.next();
-                Ok(Expr::Neg(Box::new(self.parse_unary()?)))
+                let res = self.parse_unary().map(|e| Expr::Neg(Box::new(e)));
+                self.leave();
+                res
             }
             _ => self.parse_power(),
         }
@@ -311,11 +332,18 @@ impl Parser {
             Some(Token::Number(v)) => Ok(Expr::Num(v)),
             Some(Token::Ident(name)) => {
                 if matches!(self.peek(), Some(Token::LParen)) {
+                    self.enter()?;
                     self.next();
                     let mut args = Vec::new();
                     if !matches!(self.peek(), Some(Token::RParen)) {
                         loop {
-                            args.push(self.parse_add_sub()?);
+                            match self.parse_add_sub() {
+                                Ok(arg) => args.push(arg),
+                                Err(e) => {
+                                    self.leave();
+                                    return Err(e);
+                                }
+                            }
                             if matches!(self.peek(), Some(Token::Comma)) {
                                 self.next();
                             } else {
@@ -323,6 +351,7 @@ impl Parser {
                             }
                         }
                     }
+                    self.leave();
                     if !matches!(self.next(), Some(Token::RParen)) {
                         return Err(format!("函数 {name} 缺少右括号 ')'"));
                     }
@@ -360,7 +389,10 @@ impl Parser {
                 }
             }
             Some(Token::LParen) => {
-                let inner = self.parse_add_sub()?;
+                self.enter()?;
+                let inner = self.parse_add_sub();
+                self.leave();
+                let inner = inner?;
                 if !matches!(self.next(), Some(Token::RParen)) {
                     return Err("表达式缺少右括号 ')'".into());
                 }
@@ -385,6 +417,7 @@ impl CompiledExpr {
             tokens,
             pos: 0,
             allow_y: false,
+            depth: 0,
         };
         let expr = parser.parse_add_sub()?;
         if parser.pos < parser.tokens.len() {
@@ -411,6 +444,7 @@ impl CompiledExpr2D {
             tokens,
             pos: 0,
             allow_y: true,
+            depth: 0,
         };
         let expr = parser.parse_add_sub()?;
         if parser.pos < parser.tokens.len() {
@@ -477,5 +511,14 @@ mod tests {
         assert!(CompiledExpr::compile("sin(1, 2)").is_err());
         assert!(CompiledExpr::compile("pow(2)").is_err());
         assert!(CompiledExpr::compile("min()").is_err());
+    }
+
+    #[test]
+    fn rejects_excessively_nested_expression_without_stack_overflow() {
+        let deep = format!("{}x{}", "(".repeat(3000), ")".repeat(3000));
+        let err = CompiledExpr::compile(&deep).err().unwrap_or_default();
+        assert!(err.contains("嵌套"), "expected depth error, got: {err}");
+        let deep_unary = format!("{}x", "-".repeat(500));
+        assert!(CompiledExpr::compile(&deep_unary).is_err());
     }
 }

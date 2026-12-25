@@ -48,13 +48,14 @@ const FUNCTIONS: Record<string, (...args: number[]) => number> = {
   sqrt: (a) => Math.sqrt(a),
   abs: (a) => Math.abs(a),
   pow: (a, b) => Math.pow(a, b),
+  hypot: (a, b) => Math.hypot(a, b),
   floor: (a) => Math.floor(a),
   ceil: (a) => Math.ceil(a),
   round: (a) => Math.round(a),
   min: (...a) => Math.min(...a),
   max: (...a) => Math.max(...a),
   sign: (a) => Math.sign(a),
-  sinc: (a) => (Math.abs(a) < 1e-8 ? 1 : Math.sin(a) / a),
+  sinc: (a) => (Math.abs(a) < 1e-12 ? 1 : Math.sin(a) / a),
 };
 
 function tokenize(raw: string): Token[] {
@@ -252,6 +253,26 @@ class Parser {
           throw new Error(`函数 ${t.value}() 缺少右括号`);
         }
         this.consume();
+        const argc = args.length;
+        const arityOk =
+          t.value === 'log'
+            ? argc === 1 || argc === 2
+            : t.value === 'atan2' || t.value === 'pow' || t.value === 'hypot'
+              ? argc === 2
+              : t.value === 'min' || t.value === 'max'
+                ? argc >= 1
+                : argc === 1;
+        if (!arityOk) {
+          const expected =
+            t.value === 'log'
+              ? '1 或 2'
+              : t.value === 'atan2' || t.value === 'pow' || t.value === 'hypot'
+                ? '2'
+                : t.value === 'min' || t.value === 'max'
+                  ? '至少 1'
+                  : '1';
+          throw new Error(`函数 ${t.value}() 需要 ${expected} 个参数，当前为 ${argc} 个`);
+        }
         return { kind: 'call', fn: t.value, args };
       }
       if (t.value in CONSTANTS) {

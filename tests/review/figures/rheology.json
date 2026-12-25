@@ -1,5 +1,5 @@
 {
-  "apiVersion": "drawlogic/v1",
+  "apiVersion": "veriplot/v1",
   "mode": "2d",
   "title": "Shear thinning across three decades",
   "style": "paper",

@@ -26,8 +26,7 @@ import {
   SERIES_PALETTE,
 } from '../engine/presets';
 
-export const DRAWLOGIC_API_VERSION = 'veriplot/v1';
-export const LEGACY_DRAWLOGIC_API_VERSION = 'drawlogic/v1';
+export const VERIPLOT_API_VERSION = 'veriplot/v1';
 
 export interface ApiSeries2D {
   name?: string;
@@ -143,8 +142,8 @@ export interface ApiField3D {
   };
 }
 
-export interface DrawLogicApiDocV1 {
-  apiVersion: 'veriplot/v1' | 'drawlogic/v1';
+export interface VeriPlotApiDocV1 {
+  apiVersion: 'veriplot/v1';
   mode: AppMode;
   title?: string;
   style?: ExportStyle;
@@ -185,7 +184,7 @@ const VALID_STATS_KINDS = new Set<StatsChartKind>(['bar', 'histogram', 'pie']);
 const VALID_FIELD3D_KINDS = new Set<Field3DKind>(['surface', 'scatter3', 'heatmap']);
 
 /** 标准 JSON Schema Draft-07 对象（可直接提供给 AI Structured Outputs 或 MCP Tool Schema） */
-export const DRAWLOGIC_API_V1_SCHEMA = {
+export const VERIPLOT_API_V1_SCHEMA = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   $id: 'https://veriplot.local/schemas/veriplot-v1.json',
   title: 'VeriPlot API Document v1',
@@ -193,7 +192,7 @@ export const DRAWLOGIC_API_V1_SCHEMA = {
   type: 'object',
   required: ['apiVersion', 'mode'],
   properties: {
-    apiVersion: { type: 'string', enum: ['veriplot/v1', 'drawlogic/v1'], default: 'veriplot/v1' },
+    apiVersion: { type: 'string', enum: ['veriplot/v1'], default: 'veriplot/v1' },
     mode: { type: 'string', enum: ['2d', 'stats', '3d'] },
     title: { type: 'string', description: '图表标题，支持行内 $LaTeX$ 公式' },
     style: { type: 'string', enum: ['paper', 'report', 'match'] },
@@ -384,7 +383,7 @@ function rangeToText(val: unknown): string {
   return '';
 }
 
-/** 统一校验并转换 drawlogic/v1、工程 v2 .drawproj.json 与旧版 state.json */
+/** 统一校验并转换 veriplot/v1、工程 v2 .drawproj.json 与旧版 state.json */
 export function normalizeProjectOrApiInput(
   raw: unknown,
   current?: {
@@ -417,8 +416,8 @@ export function normalizeProjectOrApiInput(
 
   const obj = raw as Record<string, unknown>;
 
-  // 1. veriplot/v1 声明式 API 文档（向后兼容 drawlogic/v1）
-  if (obj.apiVersion === DRAWLOGIC_API_VERSION || obj.apiVersion === LEGACY_DRAWLOGIC_API_VERSION) {
+  // 1. veriplot/v1 声明式 API 文档
+  if (obj.apiVersion === VERIPLOT_API_VERSION) {
     const modeRaw = String(obj.mode ?? '2d') as AppMode;
     const appMode: AppMode = VALID_MODES.has(modeRaw) ? modeRaw : '2d';
     if (!VALID_MODES.has(modeRaw)) warnings.push(`未知 mode="${modeRaw}"，已回退至 2d`);
@@ -738,11 +737,11 @@ export function normalizeProjectOrApiInput(
     statsState: baseStats,
     field3dState: baseField3d,
     warnings,
-    error: '无法识别的 JSON 格式：请提供 apiVersion: "veriplot/v1"（兼容 "drawlogic/v1"）、2.0 工程文件或旧版 state.json',
+    error: '无法识别的 JSON 格式：请提供 apiVersion: "veriplot/v1"、2.0 工程文件或旧版 state.json',
   };
 }
 
-/** 将当前画布状态序列化为简洁、AI 友好的 drawlogic/v1 文档 */
+/** 将当前画布状态序列化为简洁、AI 友好的 veriplot/v1 文档 */
 export function serializeStateToApiDocV1(params: {
   appMode: AppMode;
   theme: ThemeMode;
@@ -750,13 +749,13 @@ export function serializeStateToApiDocV1(params: {
   curves: CurveSeries[];
   statsState: StatsState;
   field3dState: Field3DState;
-}): DrawLogicApiDocV1 {
+}): VeriPlotApiDocV1 {
   const { appMode, theme, config, curves, statsState, field3dState } = params;
   const activeTitle =
     appMode === 'stats' ? statsState.title : appMode === '3d' ? field3dState.title : config.title;
 
-  const base: DrawLogicApiDocV1 = {
-    apiVersion: DRAWLOGIC_API_VERSION,
+  const base: VeriPlotApiDocV1 = {
+    apiVersion: VERIPLOT_API_VERSION,
     mode: appMode,
     title: activeTitle,
     style: config.exportStyle,

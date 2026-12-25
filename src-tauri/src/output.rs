@@ -21,7 +21,7 @@ fn temporary(path: &Path) -> Result<NamedTempFile, String> {
         return Err(format!("输出不能是目录或符号链接: {}", path.display()));
     }
     tempfile::Builder::new()
-        .prefix(".drawlogic-")
+        .prefix(".veriplot-")
         .suffix(&format!(".{}", path.extension().unwrap_or_default().to_string_lossy()))
         .tempfile_in(dir)
         .map_err(|e| format!("无法暂存 {}: {e}", path.display()))

@@ -365,31 +365,95 @@ fn parse_math(input: &str) -> Vec<MathNode> {
     nodes
 }
 
+/// Strictly validate CSS color strings to block SVG attribute injection / XSS.
+pub fn is_valid_css_color(raw: &str) -> bool {
+    let s = raw.trim();
+    if s.is_empty() || s.len() > 64 {
+        return false;
+    }
+    if let Some(hex) = s.strip_prefix('#') {
+        return matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    let low = s.to_ascii_lowercase();
+    for prefix in ["rgb(", "rgba(", "hsl(", "hsla("] {
+        if let Some(rest) = low.strip_prefix(prefix) {
+            if let Some(inner) = rest.strip_suffix(')') {
+                return !inner.trim().is_empty()
+                    && inner.bytes().all(|b| {
+                        b.is_ascii_digit()
+                            || matches!(b, b' ' | b',' | b'.' | b'%' | b'/' | b'+' | b'-')
+                    });
+            }
+            return false;
+        }
+    }
+    (3..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+pub fn sanitize_color(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    if is_valid_css_color(trimmed) {
+        trimmed.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
 fn parse_mixed(input: &str) -> Vec<MathNode> {
-    if !input.contains('$') {
+    if !input.contains('$') && !input.contains("\\$") {
         return vec![MathNode::Text(input.to_string(), false, false)];
     }
+    let chars: Vec<char> = input.chars().collect();
+    let len = chars.len();
     let mut nodes = Vec::new();
-    let mut rest = input;
-    let mut in_math = false;
-    while let Some(idx) = rest.find('$') {
-        let seg = &rest[..idx];
-        if !seg.is_empty() {
-            if in_math {
-                nodes.extend(parse_math(seg));
-            } else {
-                nodes.push(MathNode::Text(seg.to_string(), false, false));
+    let mut plain = String::new();
+    let mut i = 0usize;
+
+    while i < len {
+        // Escaped dollar `\$` stays literal plain text.
+        if chars[i] == '\\' && i + 1 < len && chars[i + 1] == '$' {
+            plain.push('$');
+            i += 2;
+            continue;
+        }
+        // Pandoc-style inline math `$...$`:
+        // - opening `$` must not be followed by whitespace
+        // - closing unescaped `$` must not be preceded by whitespace and not followed by ASCII digit
+        if chars[i] == '$' && i + 1 < len && !chars[i + 1].is_whitespace() {
+            let mut j = i + 1;
+            let mut found = None;
+            while j < len {
+                if chars[j] == '\\' && j + 1 < len && chars[j + 1] == '$' {
+                    j += 2;
+                    continue;
+                }
+                if chars[j] == '$' {
+                    let prev_ok = !chars[j - 1].is_whitespace();
+                    let next_ok = j + 1 >= len || !chars[j + 1].is_ascii_digit();
+                    if prev_ok && next_ok {
+                        found = Some(j);
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            if let Some(close) = found {
+                if !plain.is_empty() {
+                    nodes.push(MathNode::Text(std::mem::take(&mut plain), false, false));
+                }
+                let inner: String = chars[i + 1..close].iter().collect();
+                if !inner.is_empty() {
+                    nodes.extend(parse_math(&inner));
+                }
+                i = close + 1;
+                continue;
             }
         }
-        rest = &rest[idx + 1..];
-        in_math = !in_math;
+        plain.push(chars[i]);
+        i += 1;
     }
-    if !rest.is_empty() {
-        if in_math {
-            nodes.extend(parse_math(rest));
-        } else {
-            nodes.push(MathNode::Text(rest.to_string(), false, false));
-        }
+    if !plain.is_empty() {
+        nodes.push(MathNode::Text(plain, false, false));
     }
     nodes
 }
@@ -615,12 +679,13 @@ pub fn render_text_svg(
     };
     let mut inner = String::new();
     render_nodes_tspans(&nodes, font_size, &mut inner);
+    let safe_fill = esc_xml(&sanitize_color(fill, "#141413"));
     let transform = opts
         .rotate
         .map(|deg| format!(" transform=\"rotate({deg:.1} {x:.2} {y:.2})\""))
         .unwrap_or_default();
     format!(
-        "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" fill=\"{fill}\" font-family=\"{}\" font-size=\"{font_size:.2}\" font-weight=\"{weight}\"{transform}>{inner}</text>",
+        "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" fill=\"{safe_fill}\" font-family=\"{}\" font-size=\"{font_size:.2}\" font-weight=\"{weight}\"{transform}>{inner}</text>",
         opts.font_family
     )
 }
@@ -658,5 +723,32 @@ mod tests {
         assert!(out.contains("˜"), "expected spacing tilde accent, got: {out}");
         assert!(!out.contains("\\ñũ"), "unexpected raw escape, got: {out}");
         assert!(out.contains("−1"), "expected superscript minus-one, got: {out}");
+    }
+
+    #[test]
+    fn dollar_prices_and_escaped_dollars_stay_plain_text() {
+        let price = render_text_svg("Price $10 to $20 (a-b)", 0.0, 0.0, 14.0, "#111", TextOpts::default());
+        assert!(!price.contains("font-style=\"italic\""), "price became italic: {price}");
+        assert!(!price.contains('−'), "price hyphen replaced with minus: {price}");
+        assert!(price.contains("Price $10 to $20 (a-b)"), "price altered: {price}");
+
+        let esc = render_text_svg("Cost \\$5 (a-b)", 0.0, 0.0, 14.0, "#111", TextOpts::default());
+        assert!(!esc.contains("font-style=\"italic\""), "escaped dollar became italic: {esc}");
+        assert!(esc.contains("Cost $5 (a-b)"), "escaped dollar altered: {esc}");
+
+        let math = render_text_svg("Current $I$ (mA), $-3$ dB, $f_c = 10$ kHz", 0.0, 0.0, 14.0, "#111", TextOpts::default());
+        assert!(math.contains("font-style=\"italic\">I</tspan>"), "math I lost: {math}");
+        assert!(math.contains(">−</tspan>") && math.contains(">3</tspan>"), "math -3 lost: {math}");
+    }
+
+    #[test]
+    fn rejects_injected_svg_color_attributes() {
+        assert!(is_valid_css_color("#1f77b4"));
+        assert!(is_valid_css_color("#abc"));
+        assert!(is_valid_css_color("rgb(31, 119, 180)"));
+        assert!(is_valid_css_color("steelblue"));
+        assert!(!is_valid_css_color("#1f77b4\" onclick=\"alert(1)"));
+        assert!(!is_valid_css_color("url(javascript:alert(1))"));
+        assert_eq!(sanitize_color("#1f77b4\" onclick=\"alert(1)", "#000000"), "#000000");
     }
 }

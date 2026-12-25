@@ -1,4 +1,4 @@
-//! Pure-Rust CPU headless renderer for `drawlogic/v1` 2D and Stats charts.
+//! Pure-Rust CPU headless renderer for `veriplot/v1` 2D and Stats charts.
 //!
 //! Generates a single publication-grade SVG scene and rasterizes it with `resvg`
 //! + `tiny-skia` into PNG, grayscale PNG, RGB LZW TIFF, or grayscale LZW TIFF —
@@ -84,7 +84,7 @@ pub struct NativeArtifact {
 pub fn handles(doc: &Value) -> bool {
     let api_ok = matches!(
         doc.get("apiVersion").and_then(Value::as_str),
-        Some("veriplot/v1" | "drawlogic/v1")
+        Some("veriplot/v1")
     );
     let mode = doc.get("mode").and_then(Value::as_str);
     api_ok && matches!(mode, Some("2d" | "stats" | "3d"))
@@ -492,7 +492,7 @@ pub fn render(doc: &Value, job: &RenderJobInfo) -> Result<NativeArtifact, String
     let api_ver = doc
         .get("apiVersion")
         .and_then(Value::as_str)
-        .filter(|s| matches!(*s, "veriplot/v1" | "drawlogic/v1"))
+        .filter(|s| *s == "veriplot/v1")
         .unwrap_or("veriplot/v1");
     if let Some(obj) = report.as_object_mut() {
         obj.insert("apiVersion".into(), json!(api_ver));
@@ -570,7 +570,7 @@ mod tests {
 
     #[test]
     fn print_layout_ieee_single_600dpi() {
-        let doc = json!({ "apiVersion": "drawlogic/v1", "mode": "2d", "exportPreset": "ieee-single" });
+        let doc = json!({ "apiVersion": "veriplot/v1", "mode": "2d", "exportPreset": "ieee-single" });
         let job = options_from_args(&json!({ "widthMm": 89, "dpi": 600, "grayscale": true }), Path::new("f.tif"), true).unwrap();
         let layout = PrintLayout::compute(&doc, &job).unwrap();
         assert_eq!(layout.pixel_width, 2102);
@@ -583,7 +583,7 @@ mod tests {
     #[test]
     fn vector_pdf_export_2d_stats_and_3d() {
         let doc2d = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "2d",
             "style": "nature",
             "title": "Nature Style PDF",
@@ -601,7 +601,7 @@ mod tests {
         assert!((art.report["export"]["widthMm"].as_f64().unwrap() - 89.0).abs() < 0.01);
 
         let doc3d = json!({
-            "apiVersion": "drawlogic/v1",
+            "apiVersion": "veriplot/v1",
             "mode": "3d",
             "field3d": { "kind": "surface", "expr": "sin(x)*cos(y)", "xRange": [-3, 3], "yRange": [-3, 3] }
         });
