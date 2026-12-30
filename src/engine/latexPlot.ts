@@ -252,6 +252,39 @@ export function parseMixedLatex(input: string): MathNode[] {
 
 const MATH_SERIF_FONT = "'Times New Roman', 'Cambria Math', 'STIX Two Math', Georgia, 'Microsoft YaHei UI', serif";
 const UI_SANS_FONT = "'Microsoft YaHei UI', 'PingFang SC', 'Inter Variable', sans-serif";
+const BASE_TICK_FONT = "'Times New Roman', 'Cambria Math', Georgia, serif";
+
+let activeFontFamily: string | undefined;
+
+export function sanitizeFontFamily(raw?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 80) return undefined;
+  if (/[\x00-\x1f\x7f<>"'&;\\{}]/.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+export function getActiveSansFont(): string {
+  return activeFontFamily ? `'${activeFontFamily}', ${UI_SANS_FONT}` : UI_SANS_FONT;
+}
+
+export function getActiveSerifFont(): string {
+  return activeFontFamily ? `'${activeFontFamily}', ${MATH_SERIF_FONT}` : MATH_SERIF_FONT;
+}
+
+export function getActiveTickFont(): string {
+  return activeFontFamily ? `'${activeFontFamily}', ${BASE_TICK_FONT}` : BASE_TICK_FONT;
+}
+
+export function withPlotFont<T>(fontFamily: string | undefined, fn: () => T): T {
+  const prev = activeFontFamily;
+  activeFontFamily = sanitizeFontFamily(fontFamily);
+  try {
+    return fn();
+  } finally {
+    activeFontFamily = prev;
+  }
+}
 
 function buildCanvasFont(
   fontSize: number,
@@ -261,7 +294,7 @@ function buildCanvasFont(
 ): string {
   const style = italic ? 'italic ' : '';
   const weight = bold ? '600 ' : '400 ';
-  const family = mathSerif ? MATH_SERIF_FONT : UI_SANS_FONT;
+  const family = mathSerif ? getActiveSerifFont() : getActiveSansFont();
   return `${style}${weight}${fontSize.toFixed(1)}px ${family}`;
 }
 
@@ -426,7 +459,7 @@ export function renderMathNodesSvg(
     for (const node of list) {
       if (node.kind === 'text') {
         const useSerif = isMath && !hasCjk(node.value);
-        const fam = (useSerif ? MATH_SERIF_FONT : UI_SANS_FONT).replace(/"/g, "'");
+        const fam = (useSerif ? getActiveSerifFont() : getActiveSansFont()).replace(/"/g, "'");
         const styleAttr = node.italic ? ' font-style="italic"' : ' font-style="normal"';
         const dyAttr = dyOffset !== 0 ? ` dy="${dyOffset.toFixed(1)}"` : '';
         out += `<tspan font-family="${fam}" font-size="${fs.toFixed(1)}"${styleAttr}${dyAttr}>${escXml(node.value)}</tspan>`;

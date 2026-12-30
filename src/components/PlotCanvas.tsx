@@ -21,7 +21,10 @@ import {
 import { fmtSci } from '../engine/math';
 import {
   drawMathNodesCanvas,
+  getActiveSansFont,
+  getActiveTickFont,
   parseMixedLatex,
+  withPlotFont,
 } from '../engine/latexPlot';
 import { SPRING_DRAG, SPRING_POP, stepSpring } from '../utils/spring';
 import { useI18n, type Locale } from '../i18n';
@@ -59,8 +62,6 @@ interface PulseRing {
   alpha: number;
 }
 
-const SERIF_TICK_FONT = '"Times New Roman", "Cambria Math", Georgia, serif';
-
 /**
  * 供实时画布与 300 DPI PNG 导出共用的纯 2D Canvas 渲染入口（保证所见即所得，零失真）
  */
@@ -77,6 +78,7 @@ export function renderPlot2DToCanvas(
   pulseRings: PulseRing[] = [],
   locale: Locale = 'zh'
 ) {
+  return withPlotFont(config.fontFamily, () => {
   const colors = resolvePlotColors(theme, config.exportStyle);
   const isPolar = config.coordMode === 'polar';
   const isLogX = config.coordMode === 'log-x' || config.coordMode === 'log-xy';
@@ -128,7 +130,7 @@ export function renderPlot2DToCanvas(
   if (!hasAnyPlotData) {
     ctx.save();
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 ${Math.round(14 * fonts.scale)}px "Microsoft YaHei UI", "PingFang SC", "Inter Variable", sans-serif`;
+    ctx.font = `400 ${Math.round(14 * fonts.scale)}px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -231,6 +233,7 @@ export function renderPlot2DToCanvas(
     });
     ctx.restore();
   }
+  });
 }
 
 export const PlotCanvas: React.FC<PlotCanvasProps> = ({
@@ -726,7 +729,7 @@ function drawPolarPlot(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+  ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
 
   if (config.showGrid) {
     ctx.save();
@@ -1000,7 +1003,7 @@ function drawCartesianPlot(
               ? fmtSci(xv, 2)
               : fmtSci(yv, 2);
         ctx.save();
-        ctx.font = `400 ${fonts.pointLabel}px ${SERIF_TICK_FONT}`;
+        ctx.font = `400 ${fonts.pointLabel}px ${getActiveTickFont()}`;
         ctx.fillStyle = curve.color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
@@ -1119,7 +1122,7 @@ function drawCartesianPlot(
   }
   ctx.stroke();
 
-  ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+  ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
   ctx.fillStyle = colors.textPrimary;
   ctx.lineWidth = 1.35;
 
@@ -1168,7 +1171,7 @@ function drawCartesianPlot(
     ctx.lineTo(main.right, main.bottom);
     ctx.stroke();
 
-    ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+    ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 1.35;
@@ -1226,7 +1229,7 @@ function drawCartesianPlot(
     ctx.save();
     ctx.strokeStyle = colors.axis;
     ctx.lineWidth = 1.2;
-    ctx.font = `400 ${resTickFs}px ${SERIF_TICK_FONT}`;
+    ctx.font = `400 ${resTickFs}px ${getActiveTickFont()}`;
     ctx.fillStyle = colors.textPrimary;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
@@ -1288,7 +1291,7 @@ function drawCartesianPlot(
       ctx.stroke();
     }
 
-    ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+    ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
     ctx.fillStyle = colors.textPrimary;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';

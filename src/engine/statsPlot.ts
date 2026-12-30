@@ -8,15 +8,15 @@ import {
 import {
   drawMathNodesCanvas,
   estimateMathSvgWidth,
+  getActiveSansFont,
+  getActiveTickFont,
   measureMathNodes,
   parseLatexMath,
   parseMixedLatex,
   renderMathNodesSvg,
+  withPlotFont,
 } from './latexPlot';
 import { SERIES_PALETTE } from './presets';
-
-const SERIF_TICK_FONT = "'Times New Roman', 'Cambria Math', Georgia, serif";
-const UI_SANS_FONT = "'Microsoft YaHei UI', 'PingFang SC', 'Inter Variable', sans-serif";
 
 export interface HistogramComputation {
   values: number[];
@@ -158,6 +158,7 @@ export interface StatsRenderOpts {
   uiTheme: ThemeMode;
   exportStyle: ExportStyle;
   fontScale: number;
+  fontFamily?: string;
   showGrid: boolean;
   boxFrame: boolean;
   showLegend: boolean;
@@ -179,6 +180,7 @@ export function drawStatsCanvas(
   state: StatsState,
   opts: StatsRenderOpts
 ) {
+  return withPlotFont(opts.fontFamily, () => {
   const colors = resolvePlotColors(opts.uiTheme, opts.exportStyle);
   const { main, fonts } = computeLayoutMetrics(width, height, false, state.kind === 'pie', opts.fontScale);
 
@@ -204,6 +206,7 @@ export function drawStatsCanvas(
   } else {
     drawBarCanvas(ctx, main, state, colors, fonts, opts);
   }
+  });
 }
 
 function drawBarCanvas(
@@ -217,7 +220,7 @@ function drawBarCanvas(
   const cats = parseCategories(state.categoriesText);
   if (state.barSeries.length === 0) {
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 ${Math.round(14 * fonts.scale)}px ${UI_SANS_FONT}`;
+    ctx.font = `400 ${Math.round(14 * fonts.scale)}px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -317,7 +320,7 @@ function drawBarCanvas(
 
       if (state.barShowValues) {
         ctx.fillStyle = colors.textPrimary;
-        ctx.font = `400 ${fonts.pointLabel}px ${SERIF_TICK_FONT}`;
+        ctx.font = `400 ${fonts.pointLabel}px ${getActiveTickFont()}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = val >= 0 ? 'bottom' : 'top';
         const labelY = val >= 0 ? mapVal(val + err) - 5 : mapVal(val - err) + 5;
@@ -327,7 +330,7 @@ function drawBarCanvas(
 
     // X 分类标签
     ctx.fillStyle = colors.textPrimary;
-    ctx.font = `400 ${fonts.tick}px ${UI_SANS_FONT}`;
+    ctx.font = `400 ${fonts.tick}px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText(labels[i], main.left + (i + 0.5) * groupW, main.bottom + 8);
@@ -347,7 +350,7 @@ function drawBarCanvas(
   }
 
   const tickLen = Math.round(6 * fonts.scale);
-  ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+  ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
   ctx.fillStyle = colors.textPrimary;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
@@ -429,7 +432,7 @@ function drawHistogramCanvas(
 
   if (hist.error || hist.bins.length === 0) {
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 15px ${UI_SANS_FONT}`;
+    ctx.font = `400 15px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -525,7 +528,7 @@ function drawHistogramCanvas(
   }
 
   const tickLen = Math.round(6 * fonts.scale);
-  ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+  ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
   ctx.fillStyle = colors.textPrimary;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -610,7 +613,7 @@ function drawPieCanvas(
   const total = vals.reduce((a, b) => a + b, 0);
   if (vals.length === 0 || total <= 0) {
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 15px ${UI_SANS_FONT}`;
+    ctx.font = `400 15px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(locale === 'en' ? 'Enter positive values to draw pie chart' : '请输入正数值列表以绘制饼图', width / 2, height / 2);
@@ -666,7 +669,7 @@ function drawPieCanvas(
     const name = cats[idx] ?? (locale === 'en' ? `Item ${idx + 1}` : `类别 ${idx + 1}`);
     const labelText = state.pieShowPercent ? `${name} (${(frac * 100).toFixed(1)}%)` : `${name} (${fmtSci(v, 3)})`;
     ctx.fillStyle = colors.textPrimary;
-    ctx.font = `500 ${fonts.legend}px ${UI_SANS_FONT}`;
+    ctx.font = `500 ${fonts.legend}px ${getActiveSansFont()}`;
     ctx.textAlign = isRight ? 'left' : 'right';
     ctx.textBaseline = 'middle';
     ctx.fillText(labelText, p3x + (isRight ? 6 : -6), p2y);
@@ -676,7 +679,7 @@ function drawPieCanvas(
 
   if (state.pieDonut) {
     ctx.fillStyle = colors.textSecondary;
-    ctx.font = `500 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+    ctx.font = `500 ${fonts.tick}px ${getActiveTickFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${locale === 'en' ? 'Total' : '总计'} ${fmtSci(total, 4)}`, cx, cy);
@@ -690,12 +693,13 @@ export function buildStatsSvg(
   width = 1200,
   height = 800
 ): string {
+  return withPlotFont(opts.fontFamily, () => {
   const colors = resolvePlotColors(opts.uiTheme, opts.exportStyle);
   const { main, fonts } = computeLayoutMetrics(width, height, false, state.kind === 'pie', opts.fontScale);
   const parts: string[] = [];
 
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${UI_SANS_FONT}">`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${getActiveSansFont()}">`
   );
   parts.push(`<rect width="${width}" height="${height}" fill="${colors.bg}"/>`);
 
@@ -768,7 +772,7 @@ export function buildStatsSvg(
       });
       if (state.pieDonut) {
         parts.push(
-          `<text x="${cx}" y="${cy + fonts.tick * 0.34}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${opts.locale === 'en' ? 'Total' : '总计'} ${escXml(fmtSci(total, 4))}</text>`
+          `<text x="${cx}" y="${cy + fonts.tick * 0.34}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${getActiveTickFont()}" font-size="${fonts.tick}">${opts.locale === 'en' ? 'Total' : '总计'} ${escXml(fmtSci(total, 4))}</text>`
         );
       }
     }
@@ -823,11 +827,11 @@ export function buildStatsSvg(
       );
       for (const t of xTicks) {
         const sx = mapX(t.value);
-        parts.push(`<text x="${sx.toFixed(1)}" y="${(main.bottom + fonts.tick * 1.35).toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
+        parts.push(`<text x="${sx.toFixed(1)}" y="${(main.bottom + fonts.tick * 1.35).toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
       }
       for (const t of yTicks) {
         const sy = mapY(t.value);
-        parts.push(`<text x="${(main.left - 10).toFixed(1)}" y="${(sy + fonts.tick * 0.35).toFixed(1)}" text-anchor="end" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
+        parts.push(`<text x="${(main.left - 10).toFixed(1)}" y="${(sy + fonts.tick * 0.35).toFixed(1)}" text-anchor="end" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
       }
 
       const lines = [
@@ -916,7 +920,7 @@ export function buildStatsSvg(
 
         if (state.barShowValues) {
           const labelY = val >= 0 ? mapVal(val + err) - 7 : mapVal(val - err) + fonts.pointLabel + 4;
-          parts.push(`<text x="${(bx + barW / 2).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.pointLabel}">${escXml(fmtSci(val, 3))}</text>`);
+          parts.push(`<text x="${(bx + barW / 2).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${fonts.pointLabel}">${escXml(fmtSci(val, 3))}</text>`);
         }
       });
       parts.push(`<text x="${(main.left + (i + 0.5) * groupW).toFixed(1)}" y="${(main.bottom + fonts.tick * 1.35).toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-size="${fonts.tick}">${escXml(labels[i])}</text>`);
@@ -929,7 +933,7 @@ export function buildStatsSvg(
     );
     for (const t of ticks) {
       const sy = mapVal(t.value);
-      parts.push(`<text x="${(main.left - 10).toFixed(1)}" y="${(sy + fonts.tick * 0.35).toFixed(1)}" text-anchor="end" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
+      parts.push(`<text x="${(main.left - 10).toFixed(1)}" y="${(sy + fonts.tick * 0.35).toFixed(1)}" text-anchor="end" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
     }
 
     if (opts.showLegend && seriesParsed.length > 1) {
@@ -974,4 +978,5 @@ export function buildStatsSvg(
 
   parts.push(`</svg>`);
   return parts.join('\n');
+  });
 }

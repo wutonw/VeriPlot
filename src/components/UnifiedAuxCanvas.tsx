@@ -17,6 +17,7 @@ interface UnifiedAuxCanvasProps {
   uiTheme: ThemeMode;
   exportStyle: ExportStyle;
   fontScale: number;
+  fontFamily?: string;
   showGrid: boolean;
   boxFrame: boolean;
   showLegend: boolean;
@@ -42,6 +43,7 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
   uiTheme,
   exportStyle,
   fontScale,
+  fontFamily,
   showGrid,
   boxFrame,
   showLegend,
@@ -110,6 +112,7 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
         uiTheme,
         exportStyle,
         fontScale,
+        fontFamily,
         showGrid,
         boxFrame,
         showLegend,
@@ -120,6 +123,7 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
         uiTheme,
         exportStyle,
         fontScale,
+        fontFamily,
         showGrid,
         boxFrame,
         interacting,
@@ -128,7 +132,7 @@ export const UnifiedAuxCanvas: React.FC<UnifiedAuxCanvasProps> = ({
       });
     }
     ctx.restore();
-  }, [mode, statsState, field3dState, uiTheme, exportStyle, fontScale, showGrid, boxFrame, showLegend, size, interacting, locale]);
+  }, [mode, statsState, field3dState, uiTheme, exportStyle, fontScale, fontFamily, showGrid, boxFrame, showLegend, size, interacting, locale]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (mode !== '3d') return;

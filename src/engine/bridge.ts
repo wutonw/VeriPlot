@@ -78,6 +78,15 @@ export async function desktopCopyPng(blob: Blob): Promise<void> {
   await tauriInvoke<void>('copy_png_clipboard', { contentBase64: b64 });
 }
 
+export async function desktopListFonts(): Promise<string[]> {
+  if (!isTauriDesktop()) return [];
+  try {
+    return await tauriInvoke<string[]>('list_fonts');
+  } catch {
+    return [];
+  }
+}
+
 export async function desktopLoadState(): Promise<string | null> {
   if (!isTauriDesktop()) return null;
   try {

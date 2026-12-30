@@ -87,6 +87,20 @@ fn parse_series(text: String) -> Result<Vec<f64>, String> {
 
 #[cfg(feature = "gui")]
 #[tauri::command]
+fn list_fonts() -> Vec<String> {
+    native::fonts_info()["fonts"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .filter(|f| !f.to_ascii_lowercase().starts_with("katex"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
 fn get_api_schema() -> String {
     API_SCHEMA_JSON.to_string()
 }
@@ -785,6 +799,7 @@ pub fn run() {
                 fit_curve,
                 parse_series,
                 get_api_schema,
+                list_fonts,
                 get_startup_task,
                 poll_watched_file,
                 complete_render_task,

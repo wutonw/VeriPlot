@@ -16,8 +16,11 @@ import {
 } from './plotLayout';
 import { fmtSci } from './math';
 import {
+  getActiveSansFont,
+  getActiveTickFont,
   parseMixedLatex,
   renderMathNodesSvg,
+  withPlotFont,
 } from './latexPlot';
 
 function escXml(str: string): string {
@@ -85,6 +88,7 @@ export function buildPlotSvg(
   width = 1200,
   height = 800
 ): string {
+  return withPlotFont(config.fontFamily, () => {
   const colors = resolvePlotColors(uiTheme, config.exportStyle);
   const isPolar = config.coordMode === 'polar';
   const isLogX = config.coordMode === 'log-x' || config.coordMode === 'log-xy';
@@ -103,8 +107,8 @@ export function buildPlotSvg(
     yMax: viewport.y2Max ?? 10,
   };
 
-  const serifTickFont = "'Times New Roman', 'Cambria Math', Georgia, serif";
-  const sansFont = "'Microsoft YaHei UI', 'PingFang SC', 'Inter Variable', sans-serif";
+  const serifTickFont = getActiveTickFont();
+  const sansFont = getActiveSansFont();
   const parts: string[] = [];
 
   parts.push(
@@ -616,6 +620,7 @@ export function buildPlotSvg(
 
   parts.push(`</svg>`);
   return parts.join('\n');
+  });
 }
 
 /**

@@ -12,17 +12,18 @@ import {
 } from './plotLayout';
 import {
   drawMathNodesCanvas,
+  getActiveSansFont,
+  getActiveTickFont,
   parseMixedLatex,
   renderMathNodesSvg,
+  withPlotFont,
 } from './latexPlot';
-
-const SERIF_TICK_FONT = "'Times New Roman', 'Cambria Math', Georgia, serif";
-const UI_SANS_FONT = "'Microsoft YaHei UI', 'PingFang SC', 'Inter Variable', sans-serif";
 
 export interface Field3DRenderOpts {
   uiTheme: ThemeMode;
   exportStyle: ExportStyle;
   fontScale: number;
+  fontFamily?: string;
   showGrid: boolean;
   boxFrame: boolean;
   /** 是否正处于鼠标拖拽/滚轮缩放中（用于自适应降精度保 60fps 性能） */
@@ -406,7 +407,7 @@ function drawColorbarCanvas(
   ctx.strokeRect(x, y, w, h);
 
   const ticks = generateLinearTicks(zMin, zMax, 5);
-  ctx.font = `400 ${Math.round(fonts.tick * 0.9)}px ${SERIF_TICK_FONT}`;
+  ctx.font = `400 ${Math.round(fonts.tick * 0.9)}px ${getActiveTickFont()}`;
   ctx.fillStyle = colors.textPrimary;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -449,7 +450,7 @@ function buildColorbarSvg(
   for (const t of ticks) {
     const ty = y + (1 - (t.value - zMin) / (zMax - zMin || 1)) * h;
     out.push(`<line x1="${(x + w).toFixed(1)}" y1="${ty.toFixed(1)}" x2="${(x + w + 4).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${colors.axis}" stroke-width="1.1"/>`);
-    out.push(`<text x="${(x + w + 8).toFixed(1)}" y="${(ty + tf * 0.34).toFixed(1)}" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${tf}">${escXml(t.label)}</text>`);
+    out.push(`<text x="${(x + w + 8).toFixed(1)}" y="${(ty + tf * 0.34).toFixed(1)}" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${tf}">${escXml(t.label)}</text>`);
   }
   if (zLabel.trim()) {
     out.push(
@@ -750,7 +751,7 @@ function draw3DAxesLabelsCanvas(
 
   // 短刻度线
   const tickFont = Math.round(fonts.tick * 0.82);
-  ctx.font = `400 ${tickFont}px ${SERIF_TICK_FONT}`;
+  ctx.font = `400 ${tickFont}px ${getActiveTickFont()}`;
   ctx.fillStyle = colors.textSecondary;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -961,6 +962,7 @@ export function drawField3DCanvas(
   state: Field3DState,
   opts: Field3DRenderOpts
 ) {
+  return withPlotFont(opts.fontFamily, () => {
   const colors = resolvePlotColors(opts.uiTheme, opts.exportStyle);
   const fonts = computePlotFonts(width, height, opts.fontScale);
 
@@ -1007,6 +1009,7 @@ export function drawField3DCanvas(
       );
     }
   }
+  });
 }
 
 function drawSurface3DCanvas(
@@ -1021,7 +1024,7 @@ function drawSurface3DCanvas(
   const grid = evaluateSurfaceGrid(state, Boolean(opts.interacting), false, opts.locale ?? 'zh');
   if (grid.error || grid.n < 2) {
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 15px ${UI_SANS_FONT}`;
+    ctx.font = `400 15px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(grid.error ?? (opts.locale === 'en' ? 'Cannot evaluate 3D surface' : '无法计算三维曲面'), width / 2, height / 2);
@@ -1095,7 +1098,7 @@ function drawScatter3Canvas(
   const len = Math.min(px.length, py.length, pz.length);
   if (len === 0) {
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 15px ${UI_SANS_FONT}`;
+    ctx.font = `400 15px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -1191,7 +1194,7 @@ function drawHeatmapCanvas(
   const grid = evaluateSurfaceGrid(state, Boolean(opts.interacting), false, opts.locale ?? 'zh');
   if (grid.error || grid.n < 2) {
     ctx.fillStyle = colors.textMuted;
-    ctx.font = `400 15px ${UI_SANS_FONT}`;
+    ctx.font = `400 15px ${getActiveSansFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(grid.error ?? (opts.locale === 'en' ? 'Cannot evaluate 2D heatmap' : '无法计算二维场图'), width / 2, height / 2);
@@ -1267,7 +1270,7 @@ function drawHeatmapCanvas(
     const xTicks = generateLinearTicks(xMin, xMax, 6);
     const yTicks = generateLinearTicks(yMin, yMax, 6);
     const tickLen = Math.round(6 * s);
-    ctx.font = `400 ${fonts.tick}px ${SERIF_TICK_FONT}`;
+    ctx.font = `400 ${fonts.tick}px ${getActiveTickFont()}`;
     ctx.fillStyle = colors.textPrimary;
 
     ctx.textAlign = 'center';
@@ -1337,13 +1340,14 @@ export function buildField3DSvg(
   width = 1200,
   height = 800
 ): string {
+  return withPlotFont(opts.fontFamily, () => {
   const colors = resolvePlotColors(opts.uiTheme, opts.exportStyle);
   const fonts = computePlotFonts(width, height, opts.fontScale);
   const isReportGray = opts.exportStyle === 'report';
   const parts: string[] = [];
 
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${UI_SANS_FONT}">`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${getActiveSansFont()}">`
   );
   parts.push(`<defs>${buildColormapLinearGradientSvg('cmapGrad', state.colormap, state.customColormap)}</defs>`);
   parts.push(`<rect width="${width}" height="${height}" fill="${colors.bg}"/>`);
@@ -1451,11 +1455,11 @@ export function buildField3DSvg(
         const yTicks = generateLinearTicks(yMin, yMax, 6);
         for (const t of xTicks) {
           const sx = main.left + ((t.value - xMin) / (xMax - xMin || 1)) * plotW;
-          parts.push(`<text x="${sx.toFixed(1)}" y="${(main.bottom + fonts.tick * 1.35).toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
+          parts.push(`<text x="${sx.toFixed(1)}" y="${(main.bottom + fonts.tick * 1.35).toFixed(1)}" text-anchor="middle" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
         }
         for (const t of yTicks) {
           const sy = main.bottom - ((t.value - yMin) / (yMax - yMin || 1)) * plotH;
-          parts.push(`<text x="${(main.left - 10).toFixed(1)}" y="${(sy + fonts.tick * 0.35).toFixed(1)}" text-anchor="end" fill="${colors.textPrimary}" font-family="${SERIF_TICK_FONT}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
+          parts.push(`<text x="${(main.left - 10).toFixed(1)}" y="${(sy + fonts.tick * 0.35).toFixed(1)}" text-anchor="end" fill="${colors.textPrimary}" font-family="${getActiveTickFont()}" font-size="${fonts.tick}">${escXml(t.label)}</text>`);
         }
         if (state.xLabel.trim()) {
           parts.push(renderMathNodesSvg(parseMixedLatex(state.xLabel), main.left + plotW / 2, main.bottom + Math.round(fonts.tick * 1.85 + fonts.axisLabel * 0.9), fonts.axisLabel, colors.textPrimary, { align: 'center', bold: true, mathMode: false }));
@@ -1533,16 +1537,16 @@ export function buildField3DSvg(
 
       for (const t of generateLinearTicks(xMin, xMax, 5)) {
         const lp = cam.project(normX(t.value), frontYSign * 1.15, -zHalf - 0.03);
-        parts.push(`<text x="${lp.sx.toFixed(1)}" y="${lp.sy.toFixed(1)}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${SERIF_TICK_FONT}" font-size="${tf}">${escXml(fmtCompact3DTick(t.value))}</text>`);
+        parts.push(`<text x="${lp.sx.toFixed(1)}" y="${lp.sy.toFixed(1)}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${getActiveTickFont()}" font-size="${tf}">${escXml(fmtCompact3DTick(t.value))}</text>`);
       }
       for (const t of generateLinearTicks(yMin, yMax, 5)) {
         const lp = cam.project(frontXSign * 1.15, normY(t.value), -zHalf - 0.03);
-        parts.push(`<text x="${lp.sx.toFixed(1)}" y="${lp.sy.toFixed(1)}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${SERIF_TICK_FONT}" font-size="${tf}">${escXml(fmtCompact3DTick(t.value))}</text>`);
+        parts.push(`<text x="${lp.sx.toFixed(1)}" y="${lp.sy.toFixed(1)}" text-anchor="middle" fill="${colors.textSecondary}" font-family="${getActiveTickFont()}" font-size="${tf}">${escXml(fmtCompact3DTick(t.value))}</text>`);
       }
       if (showZ) {
         for (const t of generateLinearTicks(zMin, zMax, 5)) {
           const lp = cam.project(zCorner[0], zCorner[1], normZ(t.value));
-          parts.push(`<text x="${(lp.sx - 9).toFixed(1)}" y="${(lp.sy + tf * 0.34).toFixed(1)}" text-anchor="end" fill="${colors.textSecondary}" font-family="${SERIF_TICK_FONT}" font-size="${tf}">${escXml(fmtCompact3DTick(t.value))}</text>`);
+          parts.push(`<text x="${(lp.sx - 9).toFixed(1)}" y="${(lp.sy + tf * 0.34).toFixed(1)}" text-anchor="end" fill="${colors.textSecondary}" font-family="${getActiveTickFont()}" font-size="${tf}">${escXml(fmtCompact3DTick(t.value))}</text>`);
         }
       }
       const xL = cam.project(0, frontYSign * 1.38, -zHalf - 0.05);
@@ -1631,4 +1635,5 @@ export function buildField3DSvg(
 
   parts.push(`</svg>`);
   return parts.join('\n');
+  });
 }

@@ -46,6 +46,7 @@ import {
   desktopFailRenderTask,
   desktopFinishBatchTask,
   desktopGetStartupTask,
+  desktopListFonts,
   desktopLoadState,
   desktopOpenCsv,
   desktopOpenProject,
@@ -235,6 +236,45 @@ export const App: React.FC = () => {
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [apiJsonText, setApiJsonText] = useState('');
   const [apiError, setApiError] = useState<string | null>(null);
+  const [desktopFonts, setDesktopFonts] = useState<string[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    desktopListFonts().then((list) => {
+      if (alive && list.length > 0) setDesktopFonts(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const fontOptions = useMemo(() => {
+    const curated: Array<{ value: string; label: string }> = [
+      { value: 'Microsoft YaHei', label: locale === 'zh' ? '微软雅黑' : 'Microsoft YaHei' },
+      { value: 'SimSun', label: locale === 'zh' ? '宋体 (SimSun)' : 'SimSun' },
+      { value: 'SimHei', label: locale === 'zh' ? '黑体 (SimHei)' : 'SimHei' },
+      { value: 'KaiTi', label: locale === 'zh' ? '楷体 (KaiTi)' : 'KaiTi' },
+      { value: 'Times New Roman', label: 'Times New Roman' },
+      { value: 'Arial', label: 'Arial' },
+      { value: 'Calibri', label: 'Calibri' },
+      { value: 'Cambria', label: 'Cambria' },
+      { value: 'Noto Sans SC', label: 'Noto Sans SC' },
+      { value: 'Consolas', label: 'Consolas' },
+    ];
+    const seen = new Set(curated.map((o) => o.value.toLowerCase()));
+    const merged = [...curated];
+    for (const f of desktopFonts) {
+      const key = f.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({ value: f, label: f });
+      }
+    }
+    if (config.fontFamily && !seen.has(config.fontFamily.toLowerCase())) {
+      merged.unshift({ value: config.fontFamily, label: config.fontFamily });
+    }
+    return merged;
+  }, [desktopFonts, locale, config.fontFamily]);
 
   // 侧边栏拖拽宽度 + 过阻尼弹簧 (1200/80) + 记忆上次调整位置
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth);
@@ -287,6 +327,7 @@ export const App: React.FC = () => {
         ...DEFAULT_CONFIG,
         exportStyle: p.exportStyle,
         fontScale: p.fontScale,
+        fontFamily: p.fontFamily,
         autoSave: p.autoSave,
       }));
       setCurves([createEmptyCurve(0, { name: `${t('curvePrefix')} 1` })]);
@@ -636,6 +677,7 @@ export const App: React.FC = () => {
                 uiTheme: renderTheme,
                 exportStyle: norm.config.exportStyle,
                 fontScale: norm.config.fontScale,
+                fontFamily: norm.config.fontFamily,
                 showGrid: norm.config.showGrid,
                 boxFrame: norm.config.boxFrame,
                 showLegend: norm.config.showLegend,
@@ -650,6 +692,7 @@ export const App: React.FC = () => {
                 uiTheme: renderTheme,
                 exportStyle: norm.config.exportStyle,
                 fontScale: norm.config.fontScale,
+                fontFamily: norm.config.fontFamily,
                 showGrid: norm.config.showGrid,
                 boxFrame: norm.config.boxFrame,
                 pixelRatio: scale,
@@ -676,6 +719,7 @@ export const App: React.FC = () => {
               uiTheme: renderTheme,
               exportStyle: norm.config.exportStyle,
               fontScale: norm.config.fontScale,
+              fontFamily: norm.config.fontFamily,
               showGrid: norm.config.showGrid,
               boxFrame: norm.config.boxFrame,
               showLegend: norm.config.showLegend,
@@ -685,6 +729,7 @@ export const App: React.FC = () => {
               uiTheme: renderTheme,
               exportStyle: norm.config.exportStyle,
               fontScale: norm.config.fontScale,
+              fontFamily: norm.config.fontFamily,
               showGrid: norm.config.showGrid,
               boxFrame: norm.config.boxFrame,
               interacting: false,
@@ -1069,6 +1114,7 @@ export const App: React.FC = () => {
           uiTheme: theme,
           exportStyle: config.exportStyle,
           fontScale: config.fontScale,
+          fontFamily: config.fontFamily,
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           showLegend: config.showLegend,
@@ -1085,6 +1131,7 @@ export const App: React.FC = () => {
           uiTheme: theme,
           exportStyle: config.exportStyle,
           fontScale: config.fontScale,
+          fontFamily: config.fontFamily,
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           pixelRatio,
@@ -1105,6 +1152,7 @@ export const App: React.FC = () => {
           uiTheme: theme,
           exportStyle: config.exportStyle,
           fontScale: config.fontScale,
+          fontFamily: config.fontFamily,
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           showLegend: config.showLegend,
@@ -1115,6 +1163,7 @@ export const App: React.FC = () => {
           uiTheme: theme,
           exportStyle: config.exportStyle,
           fontScale: config.fontScale,
+          fontFamily: config.fontFamily,
           showGrid: config.showGrid,
           boxFrame: config.boxFrame,
           interacting: false,
@@ -2138,6 +2187,26 @@ export const App: React.FC = () => {
                 ))}
               </div>
 
+              <select
+                className="toolbar-select"
+                aria-label={t('fontFamilyAria')}
+                title={t('fontFamilyTitle')}
+                value={config.fontFamily ?? ''}
+                onChange={(e) =>
+                  setConfig((p) => ({
+                    ...p,
+                    fontFamily: e.target.value || undefined,
+                  }))
+                }
+              >
+                <option value="">{t('fontAuto')}</option>
+                {fontOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
               <div className="segmented" role="group" aria-label={t('canvasStyleAria')}>
                 {(
                   [
@@ -2243,6 +2312,7 @@ export const App: React.FC = () => {
                 uiTheme={theme}
                 exportStyle={config.exportStyle}
                 fontScale={config.fontScale}
+                fontFamily={config.fontFamily}
                 showGrid={config.showGrid}
                 boxFrame={config.boxFrame}
                 showLegend={config.showLegend}

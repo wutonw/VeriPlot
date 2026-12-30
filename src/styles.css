@@ -713,6 +713,26 @@ button:focus-visible {
   box-shadow: var(--shadow-card);
 }
 
+.toolbar-select {
+  height: 28px;
+  max-width: 126px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: var(--fw-medium);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+}
+
+.toolbar-select:hover,
+.toolbar-select:focus-visible {
+  border-color: var(--border-strong, var(--accent));
+}
+
 .collapse-toggle {
   display: inline-flex;
   align-items: center;
