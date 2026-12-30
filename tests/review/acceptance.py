@@ -7,7 +7,7 @@ from pathlib import Path
 import sys, subprocess, json, hashlib, tempfile, struct, re
 root=Path(__file__).resolve().parent
 kit=Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'agent_test_kit').resolve()
-exe=(kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
+exe = next((kit/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (kit/n).exists()), kit/'veriplot')
 out=Path(tempfile.mkdtemp(prefix='acceptance-',dir=root))
 results={'exe':str(exe),'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'checks':[]}
 def read(path):
@@ -24,7 +24,7 @@ def test(src,name,ext='png',args=()):
     path.write_text(json.dumps(spec,ensure_ascii=False,indent=2),encoding='utf8')
     dst=out/(name+'.'+ext)
     rpt=out/(name+'.report.json')
-    p=subprocess.run([exe,'--render',path,'--out',dst,'--report',rpt,'--strict',*args],capture_output=True,cwd=kit,creationflags=subprocess.CREATE_NO_WINDOW,timeout=30)
+    p=subprocess.run([exe,'--render',path,'--out',dst,'--report',rpt,'--strict',*args],capture_output=True,cwd=kit,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
     msg=(p.stdout+p.stderr).decode('utf8',errors='replace')
     if msg:(out/(name+'.log')).write_text(msg,encoding='utf8')
     return p.returncode,read(rpt) if rpt.exists() else {},dst,msg

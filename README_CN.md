@@ -8,7 +8,7 @@
 
 **面向 AI Agent 与科研工作流的轻量级、零依赖、确定性科研绘图与定量分析引擎。**
 
-VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提供极简桌面工作台、命令行 CLI 与零端口 stdio MCP Server。**所有无头出图路径（2D 实验图 / 统计图 / 3D 曲面与热力场）均已 100% 纯 Rust CPU 渲染**，无需 Python、无需 Node、无需联网、无常驻端口，也不启动 WebView2。
+VeriPlot 基于 **Rust + Tauri 2** 构建（Windows 桌面版约 8.8 MB；另有 **Linux 静态 `musl` 无头版**，提供 Lite 精简与 CJK 内置思源黑体双版本），同时提供极简桌面工作台、命令行 CLI 与零端口 stdio MCP Server。**所有无头出图路径（2D 实验图 / 统计图 / 3D 曲面与热力场）均已 100% 纯 Rust CPU 渲染**，无需 Python、无需 Node、无需联网、无常驻端口，也不依赖 WebView2 / GTK。
 
 ---
 
@@ -24,7 +24,7 @@ VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提�
 
 ## 核心优势
 
-1. **零依赖单文件**：Windows 下直接分发单个约 8.8 MB 的 EXE，告别 Conda 环境、matplotlib 依赖冲突与后台服务端口。
+1. **零依赖单文件**：支持 **Windows** 与 **Linux**（`x86_64-unknown-linux-musl` 全静态单文件，Ubuntu/Debian/Alpine 容器与云端 Bot 通吃），告别 Conda 环境、matplotlib 依赖冲突与后台服务端口。
 2. **字节级确定性**：同一份声明式 JSON 输入，每次输出完全一致的 PNG / LZW TIFF / SVG / 矢量 PDF，天然支持像素级自动回归。
 3. **科学元数据契约**：每次渲染同步输出机读 JSON 报告：
    - `rawPoints`、`renderedPoints`、`analysisPoints` 与 `analysisSource`（**降采样仅加速渲染，绝不静默篡改拟合结果**）
@@ -48,6 +48,7 @@ VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提�
   - **SVG**（`.svg`）矢量输出
   - 期刊风格预设：`nature`、`ieee`、`acs`、`paper`、`report`
   - 色盲友好配色板：`okabe-ito`、`tol-bright`、`nature`、`ieee`、`grayscale`（黑白打印自动循环实线 / 虚线 / 点线）
+- **跨平台自定义字体**：Windows 与 Linux 统一支持 JSON 字段 `"fontFamily"`、CLI `--font-dir <dir|file>`、环境变量 `VERIPLOT_FONT_DIR` 以及 `<exe_dir>/fonts/` 自动加载；可用 `--fonts` 查看当前可用字体族。内置 KaTeX 数学/拉丁字体，最裸的 Linux 容器画英文与公式也不会缺字。
 - **AI Agent 原生友好**：10 个零端口 stdio MCP 工具、`--validate --strict` 模糊拼写纠错、分段 `--schema`、最小可用示例 `--example`，以及桌面端 `--open live.json` 热重载（AI 出初稿，人手微调）。
 
 ---
@@ -71,8 +72,23 @@ VeriPlot 基于 **Rust + Tauri 2** 构建（单文件约 8.8 MB），同时提�
 # 5. 单进程批量高速渲染
 .\veriplot.exe --batch manifest.json --strict
 
-# 6. 打开桌面界面并监听磁盘文件自动热重载（0.7s）
+# 6. 打开桌面界面并监听磁盘文件自动热重载（0.7s，Windows 桌面版）
 .\veriplot.exe --open fig1.json
+```
+
+### Linux 无头版（云端 Bot / 容器 / CI）
+
+每个 Release 提供两种全静态 `musl` Linux 包（由 GitHub Actions 自动构建与验收）：
+- **Lite 精简版**（`VeriPlot-vX.Y.Z-linux-x86_64-lite.tar.gz`）：体积最小，英文与数学公式自带 KaTeX 字体；中文自动读取系统字体（如 `fonts-noto-cjk` / 文泉驿）或 `--font-dir` / `VERIPLOT_FONT_DIR`。
+- **CJK 完整版**（`VeriPlot-vX.Y.Z-linux-x86_64-cjk.tar.gz`）：附带 SIL OFL 1.1 开源字体 `fonts/NotoSansSC-Regular.otf`，裸容器解压即出中文图。
+
+```bash
+curl -fsSL -L "https://github.com/wutonw/VeriPlot/releases/latest/download/VeriPlot-v2.1.0-linux-x86_64-cjk.tar.gz" | tar -xz
+./veriplot --doctor --strict
+./veriplot --fonts
+./veriplot --render fig1.json --out fig1.pdf --width-mm 89 --strict
+# 也可加载你自己本地的 .ttf/.otf/.ttc 字体：
+./veriplot --font-dir /path/to/fonts --render fig1.json --out fig1.png --strict
 ```
 
 ### MCP 配置示例（零端口 `stdio`）

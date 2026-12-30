@@ -1,10 +1,22 @@
-# VeriPlot 2.0（画个图吧）· 开放 API 与 CLI 自动化文档 (`veriplot/v1`)
+# VeriPlot 2.1（画个图吧）· 开放 API 与 CLI 自动化文档 (`veriplot/v1`)
 
 [English](API.md) | [简体中文](API_CN.md)
 
 VeriPlot（画个图吧 2.0）是**离线优先、零后台端口**的轻量化确定性科研绘图与定量分析引擎（约 8.8 MB，无头路径零 WebView2 依赖）。
-对外发布可执行文件名为 **`veriplot.exe`**（Windows 下亦可按需重命名为 `画个图吧.exe`）。
+对外发布可执行文件名为 Windows **`veriplot.exe`**（亦可按需重命名为 `画个图吧.exe`）与 Linux **`veriplot`**（全静态 `x86_64-unknown-linux-musl` 无头构建，分 Lite 精简版与 CJK 内置字体版）。
 协议版本为 `veriplot/v1`。
+
+### 跨平台字体选择与加载（Windows / Linux）
+
+VeriPlot 按以下顺序确定性加载字体（支持 `.ttf` / `.otf` / `.ttc`）：
+1. CLI 参数 `--font-dir <dir|file>`（支持目录或单个字体文件）
+2. 环境变量 `VERIPLOT_FONT_DIR`
+3. 可执行文件同级的 `<exe_dir>/fonts/` 目录（Linux CJK 版内置 SIL OFL 1.1 `NotoSansSC-Regular.otf`）
+4. 系统常见字体目录（Windows `%SystemRoot%\Fonts`；Linux `/usr/share/fonts`、`/usr/local/share/fonts`、`~/.local/share/fonts`、`~/.fonts`）
+5. 内置 KaTeX 数学与拉丁字体（零系统依赖兜底）
+
+- 运行 `veriplot --fonts`（可配合 `--font-dir <path>`）输出 JSON，列出 `defaultSans`、`defaultSerif`、`customPrimary`、`sources` 和全部已加载的字体族 `fonts`。
+- 在 `veriplot/v1` 根节点传入可选字段 `"fontFamily": "Noto Sans SC"`（如 `"Arial"`、`"Times New Roman"`、`"SimSun"`、`"Microsoft YaHei"`）即可指定主字体族；校验器会严格拦截 `< > " ' & ; \ { }` 与控制字符以防 SVG 属性注入。
 为了方便 AI Agent、Python 脚本与实验流水线直接调用，内置了三层同构接口：
 
 1. **声明式 JSON 协议 `veriplot/v1`**（定义见 `src/api/schema.ts`）

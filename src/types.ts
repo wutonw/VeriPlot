@@ -113,6 +113,7 @@ export interface PlotConfig {
   showResiduals: boolean;
   exportStyle: ExportStyle;
   fontScale: number;
+  fontFamily?: string;
   boxFrame: boolean;
   autoSave: boolean;
 }

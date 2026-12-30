@@ -1,6 +1,6 @@
 [package]
 name = "veriplot"
-version = "2.0.4"
+version = "2.1.0"
 description = "VeriPlot (画个图吧) — Deterministic, zero-dependency scientific plotting & quantitative analysis engine for AI agents and researchers"
 authors = ["wutonw"]
 edition = "2021"
@@ -10,19 +10,20 @@ name = "veriplot_lib"
 crate-type = ["rlib"]
 
 [features]
-default = ["custom-protocol"]
-custom-protocol = ["tauri/custom-protocol"]
+default = ["gui", "custom-protocol"]
+gui = ["dep:tauri", "dep:tauri-build", "dep:rfd", "dep:arboard"]
+custom-protocol = ["tauri?/custom-protocol"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = [], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
-rfd = "0.15"
-arboard = "3"
+rfd = { version = "0.15", optional = true }
+arboard = { version = "3", optional = true }
 png = "0.17"
 dirs = "5"
 csv = "1.4"

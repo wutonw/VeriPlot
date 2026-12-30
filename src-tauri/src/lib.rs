@@ -1,3 +1,4 @@
+#[cfg(feature = "gui")]
 mod startup;
 mod native;
 mod quick;
@@ -12,26 +13,39 @@ mod tools;
 mod validate;
 
 use api::{
-    file_mtime_ms, load_batch_from_manifest, load_render_task_from_stdin,
+    load_batch_from_manifest, load_render_task_from_stdin,
     load_startup_task_from_file, parse_cli_args, read_text_strip_bom,
-    resolve_spec_csv_references, AppApiState, CliAction, RenderJobInfo, StartupTask,
-    WatchedFileUpdate, API_SCHEMA_JSON, CLI_HELP,
+    CliAction, RenderJobInfo, CLI_HELP,
+};
+#[cfg(feature = "gui")]
+use api::{
+    file_mtime_ms, resolve_spec_csv_references, AppApiState, StartupTask,
+    WatchedFileUpdate, API_SCHEMA_JSON,
 };
 use schema_doc::get_schema_json;
 use tools::{get_example_spec, inspect_page_sheet};
 use validate::validate_spec_text;
 use std::io::Read;
-use arboard::{Clipboard, ImageData};
-use base64::{engine::general_purpose, Engine as _};
-use math::{compute_fit, parse_series_with_constants, FitRequest, FitResult};
-use rfd::FileDialog;
-use serde::Serialize;
-use std::borrow::Cow;
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "gui")]
+use arboard::{Clipboard, ImageData};
+#[cfg(feature = "gui")]
+use base64::{engine::general_purpose, Engine as _};
+#[cfg(feature = "gui")]
+use math::{compute_fit, parse_series_with_constants, FitRequest, FitResult};
+#[cfg(feature = "gui")]
+use rfd::FileDialog;
+#[cfg(feature = "gui")]
+use serde::Serialize;
+#[cfg(feature = "gui")]
+use std::borrow::Cow;
+#[cfg(feature = "gui")]
+use std::io::Cursor;
+#[cfg(feature = "gui")]
 use tauri::{Manager, State};
 
+#[cfg(feature = "gui")]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenedProject {
@@ -39,6 +53,7 @@ struct OpenedProject {
     content: String,
 }
 
+#[cfg(feature = "gui")]
 fn state_file_path() -> Result<PathBuf, String> {
     let base = dirs::data_local_dir()
         .or_else(dirs::config_dir)
@@ -58,27 +73,32 @@ fn write_parent_and_bytes(path: &Path, bytes: &[u8], label: &str) -> Result<(), 
         .map_err(|e| format!("写入 {label} 失败: {e}"))
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn fit_curve(req: FitRequest) -> FitResult {
     compute_fit(req)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn parse_series(text: String) -> Result<Vec<f64>, String> {
     parse_series_with_constants(&text)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn get_api_schema() -> String {
     API_SCHEMA_JSON.to_string()
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn get_startup_task(api_state: State<AppApiState>, gate: State<startup::StartupGate>) -> Option<StartupTask> {
     if !gate.ready() { return None; }
     api_state.startup_task.lock().ok().and_then(|g| g.clone())
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn poll_watched_file(api_state: State<AppApiState>) -> Option<WatchedFileUpdate> {
     let mut guard = api_state.watched_file.lock().ok()?;
@@ -98,6 +118,7 @@ fn poll_watched_file(api_state: State<AppApiState>) -> Option<WatchedFileUpdate>
     Some(WatchedFileUpdate { filename, content })
 }
 
+#[cfg(feature = "gui")]
 fn stage_render(
     out: &Path, report: Option<&Path>, binary: bool, payload: String,
     report_json: Option<String>, grayscale: bool,
@@ -119,6 +140,7 @@ fn stage_render(
     Ok(pending)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn complete_render_task(
     app: tauri::AppHandle,
@@ -162,6 +184,7 @@ fn complete_render_task(
     Ok(())
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn fail_render_task(app: tauri::AppHandle, api_state: State<AppApiState>, message: String) {
     if let Ok(mut items) = api_state.pending_batch.lock() { items.clear(); }
@@ -169,6 +192,7 @@ fn fail_render_task(app: tauri::AppHandle, api_state: State<AppApiState>, messag
     app.exit(1);
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn write_batch_item(
     api_state: State<AppApiState>,
@@ -193,6 +217,7 @@ fn write_batch_item(
     Ok(())
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn finish_batch_task(app: tauri::AppHandle, api_state: State<AppApiState>, exit_code: Option<i32>) -> Result<(), String> {
     let files = std::mem::take(&mut *api_state.pending_batch.lock().map_err(|_| "批量输出队列锁异常")?);
@@ -202,6 +227,7 @@ fn finish_batch_task(app: tauri::AppHandle, api_state: State<AppApiState>, exit_
     Ok(())
 }
 
+#[cfg(feature = "gui")]
 fn sanitize_filename(name: &str, fallback: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -219,6 +245,7 @@ fn sanitize_filename(name: &str, fallback: &str) -> String {
     }
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn save_png_dialog(
     default_name: String,
@@ -260,6 +287,7 @@ fn save_png_dialog(
     Ok(None)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn save_text_dialog(
     default_name: String,
@@ -291,6 +319,7 @@ fn save_text_dialog(
     Ok(None)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn open_project_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, String> {
     let is_en = locale.as_deref() == Some("en");
@@ -320,6 +349,7 @@ fn open_project_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, 
     Ok(None)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, String> {
     let is_en = locale.as_deref() == Some("en");
@@ -384,6 +414,7 @@ fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, Stri
     Ok(None)
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn copy_png_clipboard(content_base64: String) -> Result<(), String> {
     let bytes = general_purpose::STANDARD
@@ -437,6 +468,7 @@ fn copy_png_clipboard(content_base64: String) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn load_desktop_state() -> Result<Option<String>, String> {
     let path = state_file_path()?;
@@ -447,6 +479,7 @@ fn load_desktop_state() -> Result<Option<String>, String> {
     Ok(Some(content))
 }
 
+#[cfg(feature = "gui")]
 #[tauri::command]
 fn save_desktop_state(content: String) -> Result<(), String> {
     let path = state_file_path()?;
@@ -454,10 +487,17 @@ fn save_desktop_state(content: String) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+const START_ERROR_CODE: i32 = 78;
+
+#[cfg_attr(all(feature = "gui", mobile), tauri::mobile_entry_point)]
 pub fn run() {
+    let parsed = parse_cli_args();
+    if let Some(font_dir) = parsed.font_dir {
+        native::set_cli_font_dir(font_dir);
+    }
+    #[allow(unused_variables)]
     let (startup_task, render_out, render_rep, batch_outs, batch_reps, watched_file, is_headless) =
-        match parse_cli_args() {
+        match parsed.action {
             CliAction::ShowHelp => {
                 println!("{}", CLI_HELP);
                 return;
@@ -465,11 +505,18 @@ pub fn run() {
             CliAction::Doctor => {
                 let result = native::diagnostic();
                 println!("{result}");
-                if result["ok"] != true { std::process::exit(startup::START_ERROR); }
+                if result["ok"] != true { std::process::exit(START_ERROR_CODE); }
+                return;
+            }
+            CliAction::ListFonts => {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&native::fonts_info()).unwrap_or_default()
+                );
                 return;
             }
             CliAction::ShowVersion => {
-                println!("VeriPlot 2.0.4 (画个图吧, veriplot/v1)");
+                println!("VeriPlot 2.1.0 (画个图吧, veriplot/v1)");
                 return;
             }
             CliAction::RunMcp => {
@@ -555,20 +602,29 @@ pub fn run() {
                 std::process::exit(1);
             }
             CliAction::GuiOpen { path } => {
-                let mut watched = None;
-                let task = path.and_then(|p| match load_startup_task_from_file(&p, "open", None, false, &[]) {
-                    Ok(t) => {
-                        if let Some(mt) = file_mtime_ms(&p) {
-                            watched = Some((p, mt));
+                #[cfg(feature = "gui")]
+                {
+                    let mut watched = None;
+                    let task = path.and_then(|p| match load_startup_task_from_file(&p, "open", None, false, &[]) {
+                        Ok(t) => {
+                            if let Some(mt) = file_mtime_ms(&p) {
+                                watched = Some((p, mt));
+                            }
+                            Some(t)
                         }
-                        Some(t)
-                    }
-                    Err(e) => {
-                        eprintln!("[VeriPlot CLI Warning] {}", e);
-                        None
-                    }
-                });
-                (task, None, None, Vec::new(), Vec::new(), watched, false)
+                        Err(e) => {
+                            eprintln!("[VeriPlot CLI Warning] {}", e);
+                            None
+                        }
+                    });
+                    (task, None, None, Vec::new(), Vec::new(), watched, false)
+                }
+                #[cfg(not(feature = "gui"))]
+                {
+                    let _ = path;
+                    eprintln!("[VeriPlot CLI] This headless build does not include the desktop GUI. Run 'veriplot --help' for CLI/MCP usage.");
+                    std::process::exit(1);
+                }
             }
             CliAction::HeadlessRender {
                 input_spec,
@@ -630,7 +686,7 @@ pub fn run() {
                                 }
                             }
                         }
-                        (Some(t), Some(output_path), report_path, Vec::new(), Vec::new(), None, true)
+                        (Some(t), Some(output_path), report_path, Vec::new(), Vec::new(), None::<(PathBuf, u64)>, true)
                     }
                     Err(e) => {
                         eprintln!("{}", e);
@@ -693,7 +749,7 @@ pub fn run() {
                                 }
                             }
                         }
-                        (Some(task), None, None, out_paths, rep_paths, None, true)
+                        (Some(task), None, None, out_paths, rep_paths, None::<(PathBuf, u64)>, true)
                     }
                     Err(e) => {
                         eprintln!("{}", e);
@@ -703,47 +759,55 @@ pub fn run() {
             }
         };
 
-    let gate = startup::StartupGate::start(is_headless);
-    let result = tauri::Builder::default()
-        .manage(gate)
-        .manage(AppApiState::new(
-            startup_task,
-            render_out,
-            render_rep,
-            batch_outs,
-            batch_reps,
-            watched_file,
-        ))
-        .setup(move |app| {
-            if !is_headless {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.set_focus();
+    #[cfg(feature = "gui")]
+    {
+        let gate = startup::StartupGate::start(is_headless);
+        let result = tauri::Builder::default()
+            .manage(gate)
+            .manage(AppApiState::new(
+                startup_task,
+                render_out,
+                render_rep,
+                batch_outs,
+                batch_reps,
+                watched_file,
+            ))
+            .setup(move |app| {
+                if !is_headless {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
                 }
-            }
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            fit_curve,
-            parse_series,
-            get_api_schema,
-            get_startup_task,
-            poll_watched_file,
-            complete_render_task,
-            fail_render_task,
-            write_batch_item,
-            finish_batch_task,
-            save_png_dialog,
-            save_text_dialog,
-            open_project_dialog,
-            open_csv_dialog,
-            copy_png_clipboard,
-            load_desktop_state,
-            save_desktop_state
-        ])
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        if is_headless { startup::fail("WEBVIEW_START_FAILED", &error.to_string()); }
-        panic!("启动 VeriPlot 失败: {error}");
+                Ok(())
+            })
+            .invoke_handler(tauri::generate_handler![
+                fit_curve,
+                parse_series,
+                get_api_schema,
+                get_startup_task,
+                poll_watched_file,
+                complete_render_task,
+                fail_render_task,
+                write_batch_item,
+                finish_batch_task,
+                save_png_dialog,
+                save_text_dialog,
+                open_project_dialog,
+                open_csv_dialog,
+                copy_png_clipboard,
+                load_desktop_state,
+                save_desktop_state
+            ])
+            .run(tauri::generate_context!());
+        if let Err(error) = result {
+            if is_headless { startup::fail("WEBVIEW_START_FAILED", &error.to_string()); }
+            panic!("启动 VeriPlot 失败: {error}");
+        }
+    }
+    #[cfg(not(feature = "gui"))]
+    {
+        eprintln!("[VeriPlot CLI Error] 该无头构建不包含 WebView2 回退引擎，仅支持 veriplot/v1 的 2d/stats/3d 渲染。");
+        std::process::exit(1);
     }
 }

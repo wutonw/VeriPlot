@@ -149,6 +149,7 @@ export interface VeriPlotApiDocV1 {
   style?: ExportStyle;
   exportPreset?: ExportPresetId;
   fontScale?: number;
+  fontFamily?: string;
   theme?: ThemeMode;
   showGrid?: boolean;
   boxFrame?: boolean;
@@ -198,6 +199,7 @@ export const VERIPLOT_API_V1_SCHEMA = {
     style: { type: 'string', enum: ['paper', 'report', 'match'] },
     exportPreset: { type: 'string', enum: ['standard', 'ieee-single', 'ieee-double', 'square'] },
     fontScale: { type: 'number', minimum: 0.6, maximum: 1.6 },
+    fontFamily: { type: 'string', description: '可选：自定义图表主字体族名称' },
     theme: { type: 'string', enum: ['light', 'dark'] },
     showGrid: { type: 'boolean' },
     boxFrame: { type: 'boolean' },
@@ -431,6 +433,9 @@ export function normalizeProjectOrApiInput(
     }
     if (typeof obj.fontScale === 'number' && Number.isFinite(obj.fontScale)) {
       config.fontScale = Math.max(0.6, Math.min(1.6, obj.fontScale));
+    }
+    if (typeof obj.fontFamily === 'string' && obj.fontFamily.trim().length > 0) {
+      config.fontFamily = obj.fontFamily.trim();
     }
     if (typeof obj.showGrid === 'boolean') config.showGrid = obj.showGrid;
     if (typeof obj.boxFrame === 'boolean') config.boxFrame = obj.boxFrame;
@@ -764,6 +769,7 @@ export function serializeStateToApiDocV1(params: {
     style: config.exportStyle,
     exportPreset: config.exportPreset,
     fontScale: config.fontScale,
+    ...(config.fontFamily ? { fontFamily: config.fontFamily } : {}),
     theme,
     showGrid: config.showGrid,
     boxFrame: config.boxFrame,

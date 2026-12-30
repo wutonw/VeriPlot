@@ -9,7 +9,7 @@ import time
 
 root = Path(__file__).resolve().parents[2]
 _default_dir = root/'release_portable'
-exe = Path(sys.argv[1] if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')).resolve(strict=True)
+exe = Path(sys.argv[1] if len(sys.argv)>1 else next((_default_dir/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (_default_dir/n).exists()), _default_dir/'veriplot')).resolve(strict=True)
 
 def run(*args, expire=False, data=None):
     env=os.environ.copy()
@@ -19,7 +19,7 @@ def run(*args, expire=False, data=None):
         env['VERIPLOT_STARTUP_TIMEOUT_MS']='1'
     t=time.monotonic()
     p=subprocess.run([exe,*args],cwd=d,env=env,capture_output=True,input=data,
-                     creationflags=subprocess.CREATE_NO_WINDOW,timeout=18)
+                     creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=18)
     print(args[0],p.returncode,round(time.monotonic()-t,3),flush=True)
     return p
 

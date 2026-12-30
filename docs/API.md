@@ -1,11 +1,23 @@
-# VeriPlot 2.0 (画个图吧) — Open API & CLI Reference (`veriplot/v1`)
+# VeriPlot 2.1 (画个图吧) — Open API & CLI Reference (`veriplot/v1`)
 
 [English](API.md) | [简体中文](API_CN.md)
 
 VeriPlot is an **offline-first, zero-port**, deterministic scientific plotting and quantitative analysis engine (~8.8 MB single binary). All headless rendering paths (`2D`, `stats`, `3D`/`heatmap`) run **100% pure Rust on CPU** with **no WebView2 dependency**.
 
-The canonical executable name is **`veriplot.exe`** (on Windows it may also be renamed freely, e.g., `画个图吧.exe`).
+The canonical executable name is **`veriplot.exe`** on Windows (may also be renamed freely, e.g., `画个图吧.exe`) and **`veriplot`** on Linux (static `x86_64-unknown-linux-musl` headless build, Lite & CJK tarballs).
 The protocol version is `veriplot/v1`.
+
+### Font Selection & Discovery (Windows & Linux)
+
+VeriPlot resolves fonts deterministically in this order:
+1. `--font-dir <dir|file>` CLI flag (accepts a directory or single `.ttf`/`.otf`/`.ttc` file)
+2. `VERIPLOT_FONT_DIR` environment variable
+3. `<exe_dir>/fonts/` directory adjacent to the executable (used by the Linux CJK bundle with SIL OFL 1.1 `NotoSansSC-Regular.otf`)
+4. OS system fonts (Windows `%SystemRoot%\Fonts`; Linux `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts`, `~/.fonts`)
+5. Embedded KaTeX math & Latin fonts (always available, zero OS font dependency)
+
+- Run `veriplot --fonts` (optionally with `--font-dir <path>`) to print JSON listing `defaultSans`, `defaultSerif`, `customPrimary`, `sources`, and all loaded `fonts`.
+- Set optional root field `"fontFamily": "Noto Sans SC"` (or `"Arial"`, `"Times New Roman"`, `"SimSun"`, `"Microsoft YaHei"`, etc.) inside a `veriplot/v1` spec to override the primary chart font family. Validated strictly against SVG attribute injection (1–80 chars, no `< > " ' & ; \ { }` or control chars).
 
 Three isomorphic interfaces share one core engine:
 1. **Declarative JSON spec `veriplot/v1`** (schema defined in `src/api/schema.ts`)

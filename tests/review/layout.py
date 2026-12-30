@@ -12,7 +12,7 @@ from PIL import Image, ImageChops
 
 root = Path(__file__).resolve().parents[2]
 _default_dir = root/'release_portable'
-exe = Path(sys.argv[1]) if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')
+exe = Path(sys.argv[1]) if len(sys.argv)>1 else next((_default_dir/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (_default_dir/n).exists()), _default_dir/'veriplot')
 exe = exe.resolve(strict=True)
 out = Path(tempfile.mkdtemp(prefix='layout-',dir=Path(__file__).parent))
 print(out, flush=True)
@@ -41,7 +41,7 @@ for name,spec in specs.items():
         jobs.append(dict(spec=spec,out=dest,report=dest+'.json',width=1200,height=800,scale=1))
 (out/'batch.json').write_text(json.dumps(jobs),encoding='utf8')
 p=subprocess.run([exe,'--batch','batch.json','--strict'],cwd=out,capture_output=True,
-                 timeout=100,creationflags=subprocess.CREATE_NO_WINDOW)
+                 timeout=100,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 if p.returncode: raise RuntimeError(p.stderr.decode(errors='replace')[:1000])
 def report(name,ext='svg'):
     return json.loads((out/(name+'.'+ext+'.json')).read_text(encoding='utf8'))

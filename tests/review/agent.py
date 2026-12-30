@@ -3,7 +3,7 @@ from pathlib import Path
 from PIL import Image
 base=Path(__file__).resolve().parent
 _default_dir=base.parents[1]/'release_portable'
-exe=(Path(sys.argv[1]) if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')).resolve(strict=True)
+exe=(Path(sys.argv[1]) if len(sys.argv)>1 else next((_default_dir/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (_default_dir/n).exists()), _default_dir/'veriplot')).resolve(strict=True)
 out=Path(tempfile.mkdtemp(prefix='agent-'))
 os.chdir(out)
 tests=[]
@@ -13,7 +13,7 @@ def check(name,ok):
  Path('agent.json').write_text(json.dumps(dict(exe=str(exe),sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),tests=tests),indent=2))
  assert ok
 def run(*args,data=None):
- return subprocess.run([exe,*args],input=data,capture_output=True,timeout=40,creationflags=subprocess.CREATE_NO_WINDOW)
+ return subprocess.run([exe,*args],input=data,capture_output=True,timeout=40,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 def rpc(n,tool='quick_plot',fail=False,**args):
  if tool=='quick_plot':args['out']=n+'.png'
  msgs=[dict(id=1,method='initialize',params=dict(protocolVersion='2024-11-05',capabilities={},clientInfo=dict(name='test',version='1'))),dict(method='notifications/initialized',params={}),dict(id=2,method='tools/call',params=dict(name=tool,arguments=args))]

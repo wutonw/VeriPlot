@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,math,subprocess,sys,tempfile
 _default_dir=Path(__file__).resolve().parents[2]/'release_portable'
-exe=(Path(sys.argv[1]) if len(sys.argv)>1 else (_default_dir/'veriplot.exe' if (_default_dir/'veriplot.exe').exists() else _default_dir/'画个图吧.exe')).resolve(strict=True)
+exe=(Path(sys.argv[1]) if len(sys.argv)>1 else next((_default_dir/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (_default_dir/n).exists()), _default_dir/'veriplot')).resolve(strict=True)
 out=Path(tempfile.mkdtemp(prefix='veriplot-check-'))
 print(exe, hashlib.sha256(exe.read_bytes()).hexdigest(),out,sep='\n')
 results=[]
@@ -13,7 +13,7 @@ def test(name,ok,observed):
 def save(name,obj):
  (out/name).write_text(obj if isinstance(obj,str) else json.dumps(obj),encoding='utf8')
 def run(n,*args,data=None):
- p=subprocess.run([exe,*args],input=data,cwd=out,capture_output=True,timeout=45,creationflags=subprocess.CREATE_NO_WINDOW)
+ p=subprocess.run([exe,*args],input=data,cwd=out,capture_output=True,timeout=45,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
  (out/(n+'.log')).write_bytes(p.stdout+b'\n'+p.stderr)
  return p
 def read(n):

@@ -266,46 +266,345 @@ impl PrintLayout {
     }
 }
 
-/// Shared font database cached across all renders in the process.
-fn load_fonts() -> Arc<usvg::fontdb::Database> {
-    static DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    DB.get_or_init(|| {
-        let mut db = usvg::fontdb::Database::new();
-        let fonts_dir = PathBuf::from(
-            std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
-        )
-        .join("Fonts");
+static CLI_FONT_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-        for name in [
-            "msyh.ttc",
-            "msyhbd.ttc",
-            "times.ttf",
-            "timesbd.ttf",
-            "timesi.ttf",
-            "timesbi.ttf",
-            "arial.ttf",
-            "arialbd.ttf",
-            "seguisym.ttf",
-        ] {
-            if let Ok(bytes) = std::fs::read(fonts_dir.join(name)) {
+pub fn set_cli_font_dir(path: PathBuf) {
+    let _ = CLI_FONT_DIR.set(path);
+}
+
+struct FontRegistry {
+    db: Arc<usvg::fontdb::Database>,
+    loaded_families: Vec<String>,
+    custom_primary: Option<String>,
+    default_sans: String,
+    default_serif: String,
+    sources: Vec<String>,
+}
+
+fn is_font_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc"))
+}
+
+fn load_font_path(
+    db: &mut usvg::fontdb::Database,
+    path: &Path,
+    depth: usize,
+    max_depth: usize,
+    remaining: &mut usize,
+    filter: &dyn Fn(&str) -> bool,
+) -> usize {
+    if *remaining == 0 || !path.exists() {
+        return 0;
+    }
+    if path.is_file() {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if is_font_file(path) && filter(&name) {
+            if let Ok(bytes) = std::fs::read(path) {
                 db.load_font_data(bytes);
+                *remaining -= 1;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if !path.is_dir() || depth > max_depth {
+        return 0;
+    }
+    let Ok(rd) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|x| x.path())).collect();
+    entries.sort_by(|a, b| {
+        a.file_name()
+            .unwrap_or_default()
+            .cmp(b.file_name().unwrap_or_default())
+    });
+    let mut loaded = 0usize;
+    for entry in entries {
+        if *remaining == 0 {
+            break;
+        }
+        if entry.is_file() {
+            loaded += load_font_path(db, &entry, depth, max_depth, remaining, filter);
+        } else if entry.is_dir() && depth < max_depth {
+            loaded += load_font_path(db, &entry, depth + 1, max_depth, remaining, filter);
+        }
+    }
+    loaded
+}
+
+fn collect_unique_families(db: &usvg::fontdb::Database) -> Vec<String> {
+    let mut set = std::collections::BTreeSet::<String>::new();
+    for face in db.faces() {
+        for (fam, _) in &face.families {
+            if !fam.trim().is_empty() {
+                set.insert(fam.clone());
+            }
+        }
+    }
+    set.into_iter().collect()
+}
+
+fn pick_custom_primary(custom_families: &[String]) -> Option<String> {
+    custom_families
+        .iter()
+        .find(|f| {
+            let low = f.to_ascii_lowercase();
+            !low.starts_with("katex") && (low.contains("noto") || low.contains("cjk") || low.contains("han") || low.contains("yahei") || low.contains("wqy") || low.contains("hei") || low.contains("song") || low.contains("sun"))
+        })
+        .or_else(|| custom_families.iter().find(|f| !f.to_ascii_lowercase().starts_with("katex")))
+        .or_else(|| custom_families.first())
+        .cloned()
+}
+
+/// Shared font registry cached across all renders in the process.
+fn font_registry() -> Arc<FontRegistry> {
+    static REG: OnceLock<Arc<FontRegistry>> = OnceLock::new();
+    REG.get_or_init(|| {
+        let mut db = usvg::fontdb::Database::new();
+        let mut sources = Vec::<String>::new();
+
+        // 1. CLI --font-dir
+        let allow_all = |_: &str| true;
+        if let Some(cli_dir) = CLI_FONT_DIR.get() {
+            let mut rem = 32;
+            if load_font_path(&mut db, cli_dir, 0, 2, &mut rem, &allow_all) > 0 {
+                sources.push("cli".to_string());
             }
         }
 
-        // Embed compact KaTeX math fonts so symbols and italic variables work everywhere.
+        // 2. VERIPLOT_FONT_DIR env var
+        if let Ok(env_dir) = std::env::var("VERIPLOT_FONT_DIR") {
+            let trimmed = env_dir.trim();
+            if !trimmed.is_empty() {
+                let mut rem = 32;
+                if load_font_path(&mut db, Path::new(trimmed), 0, 2, &mut rem, &allow_all) > 0 {
+                    sources.push("env".to_string());
+                }
+            }
+        }
+
+        // 3. Bundled <exe_dir>/fonts/ directory
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let bundled = dir.join("fonts");
+                if bundled.is_dir() {
+                    let mut rem = 32;
+                    if load_font_path(&mut db, &bundled, 0, 2, &mut rem, &allow_all) > 0 {
+                        sources.push("bundled-dir".to_string());
+                    }
+                }
+            }
+        }
+
+        let custom_families = collect_unique_families(&db);
+        let custom_primary = pick_custom_primary(&custom_families);
+
+        // 4. OS system fonts
+        let mut sys_loaded = 0usize;
+        #[cfg(target_os = "windows")]
+        {
+            let fonts_dir = PathBuf::from(
+                std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+            )
+            .join("Fonts");
+
+            for name in [
+                "msyh.ttc",
+                "msyhbd.ttc",
+                "times.ttf",
+                "timesbd.ttf",
+                "timesi.ttf",
+                "timesbi.ttf",
+                "arial.ttf",
+                "arialbd.ttf",
+                "seguisym.ttf",
+                "simsun.ttc",
+                "simhei.ttf",
+                "simkai.ttf",
+                "calibri.ttf",
+                "calibrib.ttf",
+                "cambria.ttc",
+                "consola.ttf",
+            ] {
+                if let Ok(bytes) = std::fs::read(fonts_dir.join(name)) {
+                    db.load_font_data(bytes);
+                    sys_loaded += 1;
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            const MATCH_PATTERNS: &[&str] = &[
+                "notosanscjk",
+                "notosanssc",
+                "notoserifcjk",
+                "sourcehansans",
+                "wqy-microhei",
+                "wqy-zenhei",
+                "droidsansfallback",
+                "pingfang",
+                "hiragino",
+                "msyh",
+                "simhei",
+                "simsun",
+                "sarasa",
+                "harmonyos",
+                "notosans-regular",
+                "notosans-bold",
+                "notoserif-regular",
+                "notoserif-bold",
+                "dejavusans",
+                "dejavuserif",
+                "liberationsans",
+                "liberationserif",
+                "freesans",
+                "freeserif",
+                "arial",
+                "times",
+            ];
+            let sys_filter = |lower_name: &str| {
+                MATCH_PATTERNS.iter().any(|pat| lower_name.contains(pat))
+            };
+            let mut roots: Vec<PathBuf> = vec![
+                PathBuf::from("/usr/share/fonts"),
+                PathBuf::from("/usr/local/share/fonts"),
+                PathBuf::from("/Library/Fonts"),
+                PathBuf::from("/System/Library/Fonts"),
+            ];
+            if let Ok(home) = std::env::var("HOME") {
+                if !home.trim().is_empty() {
+                    let h = PathBuf::from(home);
+                    roots.push(h.join(".local/share/fonts"));
+                    roots.push(h.join(".fonts"));
+                }
+            }
+            let mut rem = 24;
+            for root in roots {
+                if rem == 0 {
+                    break;
+                }
+                sys_loaded += load_font_path(&mut db, &root, 0, 4, &mut rem, &sys_filter);
+            }
+        }
+        if sys_loaded > 0 {
+            sources.push("system".to_string());
+        }
+
+        // 5. Embedded KaTeX math & Latin fonts (zero dependency on node_modules or OS fonts).
+        db.load_font_data(include_bytes!("../../assets/fonts/KaTeX_Main-Regular.ttf").to_vec());
+        db.load_font_data(include_bytes!("../../assets/fonts/KaTeX_Main-Bold.ttf").to_vec());
+        db.load_font_data(include_bytes!("../../assets/fonts/KaTeX_Math-Italic.ttf").to_vec());
         db.load_font_data(
-            include_bytes!("../../../node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf")
-                .to_vec(),
+            include_bytes!("../../assets/fonts/KaTeX_SansSerif-Regular.ttf").to_vec(),
         );
-        db.load_font_data(
-            include_bytes!("../../../node_modules/katex/dist/fonts/KaTeX_Math-Italic.ttf")
-                .to_vec(),
-        );
-        db.set_sans_serif_family("Microsoft YaHei");
-        db.set_serif_family("Times New Roman");
-        Arc::new(db)
+        db.load_font_data(include_bytes!("../../assets/fonts/KaTeX_SansSerif-Bold.ttf").to_vec());
+        sources.push("embedded-katex".to_string());
+
+        let loaded_families = collect_unique_families(&db);
+        let has_family = |target: &str| {
+            loaded_families
+                .iter()
+                .any(|f| f.eq_ignore_ascii_case(target))
+        };
+
+        let default_sans = custom_primary
+            .clone()
+            .or_else(|| {
+                [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "Noto Sans CJK SC",
+                    "Source Han Sans SC",
+                    "WenQuanYi Micro Hei",
+                    "WenQuanYi Zen Hei",
+                    "PingFang SC",
+                    "Arial",
+                    "Liberation Sans",
+                    "DejaVu Sans",
+                    "Noto Sans",
+                    "FreeSans",
+                    "KaTeX_SansSerif",
+                ]
+                .into_iter()
+                .find(|name| has_family(name))
+                .map(str::to_string)
+            })
+            .unwrap_or_else(|| "KaTeX_SansSerif".to_string());
+
+        let default_serif = [
+            "Times New Roman",
+            "Liberation Serif",
+            "DejaVu Serif",
+            "Noto Serif",
+            "FreeSerif",
+            "KaTeX_Main",
+        ]
+        .into_iter()
+        .find(|name| has_family(name))
+        .unwrap_or("KaTeX_Main")
+        .to_string();
+
+        db.set_sans_serif_family(&default_sans);
+        db.set_serif_family(&default_serif);
+
+        Arc::new(FontRegistry {
+            db: Arc::new(db),
+            loaded_families,
+            custom_primary,
+            default_sans,
+            default_serif,
+            sources,
+        })
     })
     .clone()
+}
+
+fn load_fonts() -> Arc<usvg::fontdb::Database> {
+    font_registry().db.clone()
+}
+
+/// Resolve effective `(sans_font, serif_font)` CSS stacks for a document.
+pub fn resolve_doc_fonts(doc: &Value) -> (String, String) {
+    if let Some(name) = doc
+        .get("fontFamily")
+        .and_then(Value::as_str)
+        .and_then(latex::sanitize_font_family)
+    {
+        return (
+            format!("'{name}', {}", latex::SANS_FONT),
+            format!("'{name}', {}", latex::SERIF_FONT),
+        );
+    }
+    let reg = font_registry();
+    if let Some(ref fam) = reg.custom_primary {
+        if latex::is_valid_font_family(fam) {
+            return (
+                format!("'{fam}', {}", latex::SANS_FONT),
+                format!("'Times New Roman', 'KaTeX_Main', '{fam}', {}", latex::SERIF_FONT),
+            );
+        }
+    }
+    (latex::SANS_FONT.to_string(), latex::SERIF_FONT.to_string())
+}
+
+/// Report loaded font families and active defaults for `--fonts` / diagnostics.
+pub fn fonts_info() -> Value {
+    let reg = font_registry();
+    json!({
+        "ok": true,
+        "defaultSans": reg.default_sans,
+        "defaultSerif": reg.default_serif,
+        "customPrimary": reg.custom_primary,
+        "sources": reg.sources,
+        "fonts": reg.loaded_families,
+    })
 }
 
 fn size_svg_root(svg: &str, layout: &PrintLayout) -> String {
@@ -400,7 +699,11 @@ fn rasterize_field3d(scene: &field3d::Field3DScene, layout: &PrintLayout, job: &
     raster::encode(png_bytes, job.format == "tiff", job.grayscale)
 }
 
-fn assemble_field3d_svg(scene: &field3d::Field3DScene, layout: &PrintLayout) -> Result<String, String> {
+fn assemble_field3d_svg(
+    scene: &field3d::Field3DScene,
+    layout: &PrintLayout,
+    sans_font: &str,
+) -> Result<String, String> {
     fn strip_outer(s: &str) -> &str {
         let start = s.find('>').map(|i| i + 1).unwrap_or(0);
         let end = s.rfind("</svg>").unwrap_or(s.len());
@@ -420,8 +723,8 @@ fn assemble_field3d_svg(scene: &field3d::Field3DScene, layout: &PrintLayout) -> 
     }
     inner.push_str(strip_outer(&scene.front_svg));
     Ok(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{}\">{inner}</svg>",
-        layout.width, layout.height, layout.width, layout.height, latex::SANS_FONT
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{sans_font}\">{inner}</svg>",
+        layout.width, layout.height, layout.width, layout.height
     ))
 }
 
@@ -448,13 +751,14 @@ pub fn render(doc: &Value, job: &RenderJobInfo) -> Result<NativeArtifact, String
     let is_pdf = job.format == "pdf";
     let is_vec = is_svg || is_pdf;
 
+    let (sans_font, _serif_font) = resolve_doc_fonts(doc);
     let (bytes, mut report, analysis_ok, invalid_log_points, embedded_images) = if mode == "3d" {
         let scene = field3d::render_field3d(doc, &layout, is_vec)?;
         let out_bytes = if is_svg {
-            let combined = assemble_field3d_svg(&scene, &layout)?;
+            let combined = assemble_field3d_svg(&scene, &layout, &sans_font)?;
             size_svg_root(&combined, &layout).into_bytes()
         } else if is_pdf {
-            let combined = assemble_field3d_svg(&scene, &layout)?;
+            let combined = assemble_field3d_svg(&scene, &layout, &sans_font)?;
             svg_to_pdf(&combined, &layout)?
         } else {
             rasterize_field3d(&scene, &layout, job)?
@@ -541,6 +845,7 @@ pub fn diagnostic() -> Value {
                 .as_f64()
                 .is_some_and(|k| (k - 2.0).abs() < 1e-8);
             let png_ok = art.bytes.starts_with(b"\x89PNG\r\n\x1a\n");
+            let reg = font_registry();
             json!({
                 "ok": png_ok && art.analysis_ok && slope_ok,
                 "renderOk": png_ok,
@@ -550,6 +855,9 @@ pub fn diagnostic() -> Value {
                 "note": "2D、统计图与 3D/场图无头导出均已由纯 Rust CPU 渲染（零 WebView2 依赖）；仅交互式桌面 GUI 按需使用 WebView2。",
                 "pngBytes": art.bytes.len(),
                 "elapsedMs": start.elapsed().as_millis(),
+                "defaultSans": reg.default_sans,
+                "defaultSerif": reg.default_serif,
+                "fonts": reg.loaded_families,
             })
         }
         Err(e) => json!({ "ok": false, "code": "PROBE_FAILED", "engine": "rust-cpu", "message": e }),
@@ -608,5 +916,65 @@ mod tests {
         let art3 = render(&doc3d, &job).unwrap();
         assert!(art3.bytes.starts_with(b"%PDF-"));
         assert_eq!(art3.report["outputKind"], "hybrid");
+    }
+
+    #[test]
+    fn fonts_info_lists_embedded_katex_fonts() {
+        let info = fonts_info();
+        assert_eq!(info["ok"], true);
+        let fonts: Vec<&str> = info["fonts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(
+            fonts.iter().any(|f| f.eq_ignore_ascii_case("KaTeX_Main")),
+            "fonts={fonts:?}"
+        );
+        assert!(
+            fonts.iter().any(|f| f.eq_ignore_ascii_case("KaTeX_SansSerif")),
+            "fonts={fonts:?}"
+        );
+    }
+
+    #[test]
+    fn custom_font_family_applies_to_svg_and_renders_png() {
+        for fam in ["Arial", "SimSun"] {
+            let doc2d = json!({
+                "apiVersion": "veriplot/v1",
+                "mode": "2d",
+                "fontFamily": fam,
+                "title": "Font Test",
+                "plot2d": {
+                    "xLabel": "X",
+                    "yLabel": "Y",
+                    "series": [{ "name": "S", "x": [0, 1, 2], "y": [1, 2, 3], "fit": "linear" }]
+                }
+            });
+            let svg_job = options_from_args(&json!({ "width": 640, "height": 420 }), Path::new("f.svg"), true).unwrap();
+            let svg_art = render(&doc2d, &svg_job).unwrap();
+            let svg = String::from_utf8(svg_art.bytes).unwrap();
+            assert!(svg.contains(&format!("'{fam}'")), "expected '{fam}' in 2D svg");
+
+            let png_job = options_from_args(&json!({ "width": 640, "height": 420, "scale": 1 }), Path::new("f.png"), true).unwrap();
+            let png_art = render(&doc2d, &png_job).unwrap();
+            assert!(png_art.bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+            let doc_stats = json!({
+                "apiVersion": "veriplot/v1",
+                "mode": "stats",
+                "fontFamily": fam,
+                "title": "Stats Font",
+                "stats": {
+                    "kind": "bar",
+                    "categories": ["A", "B"],
+                    "series": [{ "name": "V", "values": [1, 2] }]
+                }
+            });
+            let s_art = render(&doc_stats, &svg_job).unwrap();
+            let s_svg = String::from_utf8(s_art.bytes).unwrap();
+            assert!(s_svg.contains(&format!("'{fam}'")), "expected '{fam}' in stats svg");
+        }
     }
 }

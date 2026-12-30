@@ -10,24 +10,30 @@ use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 pub const CLI_HELP: &str = "\
-VeriPlot 2.0 (画个图吧) - 面向 AI Agent 的轻量级确定性科研绘图与定量分析引擎
+VeriPlot 2.1 (画个图吧) - 面向 AI Agent 的轻量级确定性科研绘图与定量分析引擎
 
 用法:
-  veriplot.exe                          启动桌面工作台
-  veriplot.exe <file.json>              打开工程或 veriplot/v1 JSON（支持热重载）
-  veriplot.exe --open <file.json>       同上（AI 改写磁盘 JSON 后窗口自动刷新）
-  veriplot.exe --render <spec.json|-> --out <plot.png|plot.svg|plot.pdf|plot.tif> [--report <metrics.json>] [--strict] [--width 1200] [--height 800] [--scale 2.5] [--width-mm 89 --dpi 600] [--grayscale]
-  veriplot.exe --batch <manifest.json> [--strict]  单进程批量静默渲染多张图表（支持每项 report）
-  veriplot.exe --validate <spec.json|-> [--strict] 纯 Rust 快速结构化校验（不启动界面）
-  veriplot.exe --inspect <data.csv|data.xlsx> [--sheet <name|idx>] [--sample-rows 5] [--column-filter <kw>] [--offset 0] [--limit 16]  查看表格列名、类型、范围与样本行
-  veriplot.exe --example <task>         输出最小可用示例（iv_fit/bode/ftir/waveform/histogram/bar/surface3d）
-  veriplot.exe --schema [--mode 2d|stats|3d] [--feature fit|annotations|csv|camera|axes|export] [--out <schema.json>]
-  veriplot.exe --mcp                    启动零端口 stdio MCP Server（暴露 10 个工具）
-  veriplot.exe --doctor                  实测纯 Rust CPU 无头渲染、拟合与 PNG 导出，不保留文件
-  veriplot.exe --version | -V
-  veriplot.exe --help | -h
+  veriplot                               启动桌面工作台（仅桌面 GUI 版）
+  veriplot <file.json>                   打开工程或 veriplot/v1 JSON（支持热重载）
+  veriplot --open <file.json>            同上（AI 改写磁盘 JSON 后窗口自动刷新）
+  veriplot --render <spec.json|-> --out <plot.png|plot.svg|plot.pdf|plot.tif> [--report <metrics.json>] [--strict] [--width 1200] [--height 800] [--scale 2.5] [--width-mm 89 --dpi 600] [--grayscale] [--font-dir <dir|file>]
+  veriplot --batch <manifest.json> [--strict] [--font-dir <dir|file>]  单进程批量静默渲染多张图表（支持每项 report）
+  veriplot --validate <spec.json|-> [--strict] 纯 Rust 快速结构化校验（不启动界面）
+  veriplot --inspect <data.csv|data.xlsx> [--sheet <name|idx>] [--sample-rows 5] [--column-filter <kw>] [--offset 0] [--limit 16]  查看表格列名、类型、范围与样本行
+  veriplot --example <task>              输出最小可用示例（iv_fit/bode/ftir/waveform/histogram/bar/surface3d）
+  veriplot --schema [--mode 2d|stats|3d] [--feature fit|annotations|csv|camera|axes|export] [--out <schema.json>]
+  veriplot --fonts [--font-dir <dir|file>] 列出当前可用字体族及默认字体
+  veriplot --mcp [--font-dir <dir|file>] 启动零端口 stdio MCP Server（暴露 10 个工具）
+  veriplot --doctor [--font-dir <dir|file>] 实测纯 Rust CPU 无头渲染、拟合与 PNG 导出，不保留文件
+  veriplot --version | -V
+  veriplot --help | -h
+
+字体加载顺序（跨平台 Windows / Linux）:
+  1. --font-dir <dir|file>    2. VERIPLOT_FONT_DIR 环境变量    3. <exe_dir>/fonts/
+  4. 系统常见字体             5. 内置 KaTeX 数学/拉丁字体（零依赖兜底）
 ";
 
+#[allow(dead_code)]
 pub const API_SCHEMA_JSON: &str = FULL_API_SCHEMA_JSON;
 
 #[derive(Debug, Clone, Serialize)]
@@ -71,6 +77,7 @@ pub struct StartupTask {
     pub batch_items: Option<Vec<BatchRenderItem>>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchedFileUpdate {
@@ -81,6 +88,7 @@ pub struct WatchedFileUpdate {
 pub enum CliAction {
     ShowHelp,
     ShowVersion,
+    ListFonts,
     Doctor,
     RunMcp,
     DumpSchema {
@@ -126,6 +134,7 @@ pub enum CliAction {
     Error(String),
 }
 
+#[allow(dead_code)]
 pub struct AppApiState {
     pub startup_task: Mutex<Option<StartupTask>>,
     pub render_output_path: Mutex<Option<PathBuf>>,
@@ -137,6 +146,7 @@ pub struct AppApiState {
     pub render_completed: Mutex<bool>,
 }
 
+#[allow(dead_code)]
 impl AppApiState {
     pub fn new(
         task: Option<StartupTask>,
@@ -159,16 +169,26 @@ impl AppApiState {
     }
 }
 
-pub fn parse_cli_args() -> CliAction {
+pub struct CliParseResult {
+    pub font_dir: Option<PathBuf>,
+    pub action: CliAction,
+}
+
+pub fn parse_cli_args() -> CliParseResult {
     let args: Vec<String> = env::args().skip(1).collect();
     parse_cli_args_from(&args)
 }
 
-fn parse_cli_args_from(args: &[String]) -> CliAction {
+fn parse_cli_args_from(args: &[String]) -> CliParseResult {
     if args.is_empty() {
-        return CliAction::GuiOpen { path: None };
+        return CliParseResult {
+            font_dir: None,
+            action: CliAction::GuiOpen { path: None },
+        };
     }
 
+    let mut font_dir: Option<PathBuf> = None;
+    let mut list_fonts = false;
     let mut open_path: Option<PathBuf> = None;
     let mut render_in: Option<String> = None;
     let mut validate_in: Option<String> = None;
@@ -195,40 +215,50 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
     let mut scale = None;
     let mut width_mm = None;
 
+    let wrap = |font_dir: Option<PathBuf>, action: CliAction| CliParseResult { font_dir, action };
+
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "-h" | "--help" => return CliAction::ShowHelp,
+            "-h" | "--help" => return wrap(font_dir, CliAction::ShowHelp),
             "--doctor" => run_doctor = true,
-            "-V" | "--version" => return CliAction::ShowVersion,
+            "--fonts" => list_fonts = true,
+            "--font-dir" => {
+                i += 1;
+                if i >= args.len() {
+                    return wrap(None, CliAction::Error("参数 --font-dir 缺少目录或字体文件路径".to_string()));
+                }
+                font_dir = Some(PathBuf::from(&args[i]));
+            }
+            "-V" | "--version" => return wrap(font_dir, CliAction::ShowVersion),
             "--mcp" => run_mcp = true,
             "--schema" => dump_schema = true,
             "--strict" => strict = true,
             "--mode" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --mode 缺少值 (2d|stats|3d)".to_string());
+                    return wrap(None, CliAction::Error("参数 --mode 缺少值 (2d|stats|3d)".to_string()));
                 }
                 schema_mode = Some(args[i].clone());
             }
             "--feature" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --feature 缺少值".to_string());
+                    return wrap(None, CliAction::Error("参数 --feature 缺少值".to_string()));
                 }
                 schema_feature = Some(args[i].clone());
             }
             "--validate" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --validate 缺少输入 JSON 文件路径或 '-'".to_string());
+                    return wrap(None, CliAction::Error("参数 --validate 缺少输入 JSON 文件路径或 '-'".to_string()));
                 }
                 validate_in = Some(args[i].clone());
             }
             "--inspect" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --inspect 缺少 CSV 文件路径".to_string());
+                    return wrap(None, CliAction::Error("参数 --inspect 缺少 CSV 文件路径".to_string()));
                 }
                 inspect_in = Some(PathBuf::from(&args[i]));
             }
@@ -236,13 +266,13 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<usize>().ok()) {
                     Some(v) if (1..=20).contains(&v) => sample_rows = v,
-                    _ => return CliAction::Error("--sample-rows 必须是 1~20 的整数".to_string()),
+                    _ => return wrap(None, CliAction::Error("--sample-rows 必须是 1~20 的整数".to_string())),
                 }
             }
             "--column-filter" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --column-filter 缺少匹配关键词".to_string());
+                    return wrap(None, CliAction::Error("参数 --column-filter 缺少匹配关键词".to_string()));
                 }
                 inspect_filter = Some(args[i].clone());
             }
@@ -250,20 +280,20 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<usize>().ok()) {
                     Some(v) => inspect_offset = v,
-                    _ => return CliAction::Error("--offset 必须是非负整数".to_string()),
+                    _ => return wrap(None, CliAction::Error("--offset 必须是非负整数".to_string())),
                 }
             }
             "--limit" => {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<usize>().ok()) {
                     Some(v) if (1..=10_000).contains(&v) => inspect_limit = Some(v),
-                    _ => return CliAction::Error("--limit 必须是 1~10000 的整数".to_string()),
+                    _ => return wrap(None, CliAction::Error("--limit 必须是 1~10000 的整数".to_string())),
                 }
             }
             "--sheet" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --sheet 缺少工作表名称或索引".to_string());
+                    return wrap(None, CliAction::Error("参数 --sheet 缺少工作表名称或索引".to_string()));
                 }
                 let raw_s = &args[i];
                 inspect_sheet = Some(if let Ok(n) = raw_s.parse::<u64>() {
@@ -275,42 +305,42 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
             "--example" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --example 缺少任务名".to_string());
+                    return wrap(None, CliAction::Error("参数 --example 缺少任务名".to_string()));
                 }
                 example_task = Some(args[i].clone());
             }
             "--open" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --open 缺少文件路径".to_string());
+                    return wrap(None, CliAction::Error("参数 --open 缺少文件路径".to_string()));
                 }
                 open_path = Some(PathBuf::from(&args[i]));
             }
             "--render" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --render 缺少输入 JSON 文件路径或 '-'".to_string());
+                    return wrap(None, CliAction::Error("参数 --render 缺少输入 JSON 文件路径或 '-'".to_string()));
                 }
                 render_in = Some(args[i].clone());
             }
             "--batch" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --batch 缺少清单 JSON 文件路径".to_string());
+                    return wrap(None, CliAction::Error("参数 --batch 缺少清单 JSON 文件路径".to_string()));
                 }
                 batch_in = Some(PathBuf::from(&args[i]));
             }
             "--out" | "-o" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --out 缺少输出文件路径".to_string());
+                    return wrap(None, CliAction::Error("参数 --out 缺少输出文件路径".to_string()));
                 }
                 out_path = Some(PathBuf::from(&args[i]));
             }
             "--report" => {
                 i += 1;
                 if i >= args.len() {
-                    return CliAction::Error("参数 --report 缺少报告 JSON 输出路径".to_string());
+                    return wrap(None, CliAction::Error("参数 --report 缺少报告 JSON 输出路径".to_string()));
                 }
                 report_path = Some(PathBuf::from(&args[i]));
             }
@@ -318,21 +348,21 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<u32>().ok()) {
                     Some(v) if (320..=4800).contains(&v) => width = Some(v),
-                    _ => return CliAction::Error("--width 必须是 320~4800 的整数".to_string()),
+                    _ => return wrap(None, CliAction::Error("--width 必须是 320~4800 的整数".to_string())),
                 }
             }
             "--height" => {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<u32>().ok()) {
                     Some(v) if (240..=3600).contains(&v) => height = Some(v),
-                    _ => return CliAction::Error("--height 必须是 240~3600 的整数".to_string()),
+                    _ => return wrap(None, CliAction::Error("--height 必须是 240~3600 的整数".to_string())),
                 }
             }
             "--width-mm" => {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<f64>().ok()) {
                     Some(v) if v.is_finite() && v > 0.0 => width_mm = Some(v),
-                    _ => return CliAction::Error("--width-mm 必须是正数".into()),
+                    _ => return wrap(None, CliAction::Error("--width-mm 必须是正数".into())),
                 }
             }
             "--grayscale" => grayscale = true,
@@ -340,25 +370,25 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<u32>().ok()) {
                     Some(v @ 36..=2400) => dpi = Some(v),
-                    _ => return CliAction::Error("--dpi 必须是 36~2400 的整数".into()),
+                    _ => return wrap(None, CliAction::Error("--dpi 必须是 36~2400 的整数".into())),
                 }
             }
             "--scale" => {
                 i += 1;
                 match args.get(i).and_then(|s| s.parse::<f64>().ok()) {
                     Some(v) if (0.5..=4.0).contains(&v) => scale = Some(v),
-                    _ => return CliAction::Error("--scale 必须是 0.5~4.0 的数字".to_string()),
+                    _ => return wrap(None, CliAction::Error("--scale 必须是 0.5~4.0 的数字".to_string())),
                 }
             }
             other if !other.starts_with('-') => {
                 if open_path.is_none() && render_in.is_none() && batch_in.is_none() {
                     open_path = Some(PathBuf::from(other));
                 } else {
-                    return CliAction::Error(format!("多余的位置参数: {} (使用 --help 查看用法)", other));
+                    return wrap(None, CliAction::Error(format!("多余的位置参数: {} (使用 --help 查看用法)", other)));
                 }
             }
             unknown => {
-                return CliAction::Error(format!("未知参数: {} (使用 --help 查看用法)", unknown));
+                return wrap(None, CliAction::Error(format!("未知参数: {} (使用 --help 查看用法)", unknown)));
             }
         }
         i += 1;
@@ -367,6 +397,7 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
     if [
         run_mcp,
         run_doctor,
+        list_fonts,
         dump_schema,
         validate_in.is_some(),
         inspect_in.is_some(),
@@ -380,10 +411,13 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
     .count()
         > 1
     {
-        return CliAction::Error("一次只能指定一个操作，例如 --validate 或 --render".into());
+        return wrap(None, CliAction::Error("一次只能指定一个操作，例如 --validate 或 --render".into()));
     }
     if run_doctor {
-        return CliAction::Doctor;
+        return wrap(font_dir, CliAction::Doctor);
+    }
+    if list_fonts {
+        return wrap(font_dir, CliAction::ListFonts);
     }
     if batch_in.is_some()
         && (width.is_some()
@@ -395,76 +429,88 @@ fn parse_cli_args_from(args: &[String]) -> CliAction {
             || out_path.is_some()
             || report_path.is_some())
     {
-        return CliAction::Error("请将导出参数写入每个批处理项，使用 widthMm、dpi、grayscale 等字段".into());
+        return wrap(None, CliAction::Error("请将导出参数写入每个批处理项，使用 widthMm、dpi、grayscale 等字段".into()));
     }
     if run_mcp {
-        return CliAction::RunMcp;
+        return wrap(font_dir, CliAction::RunMcp);
     }
     if dump_schema {
-        return CliAction::DumpSchema {
-            mode: schema_mode,
-            feature: schema_feature,
-            out_path,
-        };
+        return wrap(
+            font_dir,
+            CliAction::DumpSchema {
+                mode: schema_mode,
+                feature: schema_feature,
+                out_path,
+            },
+        );
     }
     if let Some(input_spec) = validate_in {
-        return CliAction::Validate { input_spec, strict };
+        return wrap(font_dir, CliAction::Validate { input_spec, strict });
     }
     if let Some(csv_path) = inspect_in {
-        return CliAction::Inspect {
-            csv_path,
-            sample_rows,
-            offset: inspect_offset,
-            limit: inspect_limit,
-            column_filter: inspect_filter,
-            sheet: inspect_sheet,
-        };
+        return wrap(
+            font_dir,
+            CliAction::Inspect {
+                csv_path,
+                sample_rows,
+                offset: inspect_offset,
+                limit: inspect_limit,
+                column_filter: inspect_filter,
+                sheet: inspect_sheet,
+            },
+        );
     }
     if let Some(task) = example_task {
-        return CliAction::Example { task };
+        return wrap(font_dir, CliAction::Example { task });
     }
     if let Some(manifest_path) = batch_in {
-        return CliAction::HeadlessBatch {
-            manifest_path,
-            strict,
-        };
+        return wrap(
+            font_dir,
+            CliAction::HeadlessBatch {
+                manifest_path,
+                strict,
+            },
+        );
     }
     if let Some(input_spec) = render_in {
         let Some(output_path) = out_path else {
-            return CliAction::Error("--render 必须配合 --out <plot.png|plot.svg|plot.tif> 使用".to_string());
+            return wrap(None, CliAction::Error("--render 必须配合 --out <plot.png|plot.svg|plot.tif> 使用".to_string()));
         };
         let format = match validate_output_format(&output_path) {
             Ok(f) => f,
-            Err(e) => return CliAction::Error(e),
+            Err(e) => return wrap(None, CliAction::Error(e)),
         };
         if grayscale && matches!(format.as_str(), "svg" | "pdf") {
-            return CliAction::Error("--grayscale 仅支持 PNG 和 TIFF".into());
+            return wrap(None, CliAction::Error("--grayscale 仅支持 PNG 和 TIFF".into()));
         }
         if width_mm.is_some() && scale.is_some() {
-            return CliAction::Error("--width-mm 已按 DPI 计算缩放，请省略 --scale".into());
+            return wrap(None, CliAction::Error("--width-mm 已按 DPI 计算缩放，请省略 --scale".into()));
         }
         if let Err(e) = check_output_paths(
             (input_spec != "-").then(|| Path::new(&input_spec)),
             std::iter::once(output_path.as_path()).chain(report_path.as_deref()),
         ) {
-            return CliAction::Error(e);
+            return wrap(None, CliAction::Error(e));
         }
-        return CliAction::HeadlessRender {
-            input_spec,
-            output_path,
-            report_path,
-            format,
-            width,
-            height,
-            scale,
-            width_mm,
-            dpi,
-            grayscale,
-            strict,
-        };
+        return wrap(
+            font_dir,
+            CliAction::HeadlessRender {
+                input_spec,
+                output_path,
+                report_path,
+                format,
+                width,
+                height,
+                scale,
+                width_mm,
+                dpi,
+                grayscale,
+                strict,
+            },
+        );
     }
 
-    CliAction::GuiOpen { path: open_path }
+    wrap(font_dir, CliAction::GuiOpen { path: open_path })
 }
 
 // Compare resolved paths before writing. Outputs can be new files, so also
@@ -519,6 +565,7 @@ pub fn read_text_strip_bom(path: &Path) -> Result<String, String> {
     Ok(raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_string())
 }
 
+#[allow(dead_code)]
 pub fn file_mtime_ms(path: &Path) -> Option<u64> {
     let meta = fs::metadata(path).ok()?;
     let modified = meta.modified().ok()?;
@@ -1403,13 +1450,18 @@ mod tests {
     #[test]
     fn doctor_accepts_strict_flag() {
         let args = vec!["--doctor".to_string(), "--strict".to_string()];
-        assert!(matches!(parse_cli_args_from(&args), CliAction::Doctor));
+        assert!(matches!(parse_cli_args_from(&args).action, CliAction::Doctor));
         let conflict = vec!["--doctor".to_string(), "--mcp".to_string()];
-        assert!(matches!(parse_cli_args_from(&conflict), CliAction::Error(_)));
+        assert!(matches!(parse_cli_args_from(&conflict).action, CliAction::Error(_)));
 
         let extra_pos = vec!["--render".into(), "a.json".into(), "--out".into(), "b.png".into(), "extra.json".into()];
-        assert!(matches!(parse_cli_args_from(&extra_pos), CliAction::Error(_)));
+        assert!(matches!(parse_cli_args_from(&extra_pos).action, CliAction::Error(_)));
         let pdf_gray = vec!["--render".into(), "a.json".into(), "--out".into(), "b.pdf".into(), "--grayscale".into()];
-        assert!(matches!(parse_cli_args_from(&pdf_gray), CliAction::Error(_)));
+        assert!(matches!(parse_cli_args_from(&pdf_gray).action, CliAction::Error(_)));
+
+        let fonts = vec!["--fonts".into(), "--font-dir".into(), "/tmp/myfonts".into()];
+        let parsed = parse_cli_args_from(&fonts);
+        assert!(matches!(parsed.action, CliAction::ListFonts));
+        assert_eq!(parsed.font_dir, Some(PathBuf::from("/tmp/myfonts")));
     }
 }

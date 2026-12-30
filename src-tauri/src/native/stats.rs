@@ -1,6 +1,6 @@
 //! Publication-grade pure-Rust SVG renderer for statistical charts (`bar`, `histogram`, `pie`).
 
-use super::latex::{esc_xml, estimate_width, render_text_svg, sanitize_color, TextOpts, SANS_FONT, SERIF_FONT};
+use super::latex::{esc_xml, estimate_width, render_text_svg, sanitize_color, TextOpts};
 use super::{resolve_palette, PrintLayout};
 use crate::math::parse_series_with_constants;
 use serde_json::{json, Value};
@@ -87,9 +87,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
     let pw = (right - left).max(100.0);
     let ph = (bottom - top).max(100.0);
 
+    let (sans_font, serif_font) = super::resolve_doc_fonts(doc);
     let mut parts = Vec::<String>::with_capacity(128);
     parts.push(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{SANS_FONT}\">",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{sans_font}\">",
         layout.width, layout.height, layout.width, layout.height
     ));
     parts.push(format!(
@@ -103,7 +104,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             (top * 0.56).round(),
             fs_title,
             text_primary,
-            TextOpts { align: "center", bold: true, ..Default::default() },
+            TextOpts { align: "center", bold: true, font_family: &sans_font, serif_font: &serif_font, ..Default::default() },
         ));
     }
 
@@ -174,7 +175,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                     let dash = if style == "report" { "" } else { " stroke-dasharray=\"4,4\"" };
                     parts.push(format!("<line x1=\"{left:.2}\" y1=\"{sy:.2}\" x2=\"{right:.2}\" y2=\"{sy:.2}\" stroke=\"{grid}\"{dash} stroke-width=\"1.1\"/>"));
                 }
-                parts.push(format!("<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{text_primary}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_tick:.1}\">{}</text>", left - 9.0, sy + fs_tick * 0.34, fmt_val(yt)));
+                parts.push(format!("<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{text_primary}\" font-family=\"{serif_font}\" font-size=\"{fs_tick:.1}\">{}</text>", left - 9.0, sy + fs_tick * 0.34, fmt_val(yt)));
                 yt += y_step;
             }
 
@@ -215,7 +216,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 if xt >= lo - x_step * 1e-6 {
                     let sx = left + ((xt - lo) / span) * pw;
                     parts.push(format!("<line x1=\"{sx:.2}\" y1=\"{bottom:.2}\" x2=\"{sx:.2}\" y2=\"{:.2}\" stroke=\"{axis}\" stroke-width=\"1.3\"/>", bottom - 5.5 * s));
-                    parts.push(format!("<text x=\"{sx:.2}\" y=\"{:.2}\" text-anchor=\"middle\" fill=\"{text_primary}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_tick:.1}\">{}</text>", bottom + fs_tick * 1.32, fmt_val(xt)));
+                    parts.push(format!("<text x=\"{sx:.2}\" y=\"{:.2}\" text-anchor=\"middle\" fill=\"{text_primary}\" font-family=\"{serif_font}\" font-size=\"{fs_tick:.1}\">{}</text>", bottom + fs_tick * 1.32, fmt_val(xt)));
                 }
                 xt += x_step;
             }
@@ -243,7 +244,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             parts.push(format!("<rect x=\"{cx:.2}\" y=\"{cy:.2}\" width=\"{cw:.2}\" height=\"{ch:.2}\" rx=\"6\" fill=\"{badge_bg}\" stroke=\"{badge_border}\" stroke-width=\"1.1\"/>"));
             for (i, ln) in stats_lines.iter().enumerate() {
                 parts.push(format!(
-                    "<text x=\"{:.2}\" y=\"{:.2}\" fill=\"{text_primary}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_lbl:.1}\">{}</text>",
+                    "<text x=\"{:.2}\" y=\"{:.2}\" fill=\"{text_primary}\" font-family=\"{serif_font}\" font-size=\"{fs_lbl:.1}\">{}</text>",
                     cx + 12.0 * s,
                     cy + 6.0 * s + fs_lbl * 1.55 * (i as f64 + 0.7),
                     esc_xml(ln)
@@ -251,10 +252,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             }
 
             if !x_label.trim().is_empty() {
-                parts.push(render_text_svg(x_label, left + pw / 2.0, bottom + (fs_tick * 1.85 + fs_axis * 0.9).round(), fs_axis, text_primary, TextOpts { align: "center", bold: true, ..Default::default() }));
+                parts.push(render_text_svg(x_label, left + pw / 2.0, bottom + (fs_tick * 1.85 + fs_axis * 0.9).round(), fs_axis, text_primary, TextOpts { align: "center", bold: true, font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
             }
             if !y_label.trim().is_empty() {
-                parts.push(render_text_svg(y_label, (left * 0.25).max(22.0), top + ph / 2.0, fs_axis, text_primary, TextOpts { align: "center", bold: true, rotate: Some(-90.0), ..Default::default() }));
+                parts.push(render_text_svg(y_label, (left * 0.25).max(22.0), top + ph / 2.0, fs_axis, text_primary, TextOpts { align: "center", bold: true, rotate: Some(-90.0), font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
             }
 
             let label_clipped = (!title.trim().is_empty() && estimate_width(title, fs_title, false) > layout.width - 16.0)
@@ -391,7 +392,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                     if lx + 22.0 * s + estimate_width(&text_s, fs_tick, false) > layout.width - 8.0 {
                         pie_legend_clipped = true;
                     }
-                    parts.push(render_text_svg(&text_s, lx + 22.0 * s, ry + fs_tick * 0.34, fs_tick, text_primary, TextOpts { align: "left", ..Default::default() }));
+                    parts.push(render_text_svg(&text_s, lx + 22.0 * s, ry + fs_tick * 0.34, fs_tick, text_primary, TextOpts { align: "left", font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
                 }
             }
             let label_clipped = pie_legend_clipped
@@ -476,14 +477,14 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                         let dash = if style == "report" { "" } else { " stroke-dasharray=\"4,4\"" };
                         parts.push(format!("<line x1=\"{sx:.2}\" y1=\"{top:.2}\" x2=\"{sx:.2}\" y2=\"{bottom:.2}\" stroke=\"{grid}\"{dash} stroke-width=\"1.1\"/>"));
                     }
-                    parts.push(format!("<text x=\"{sx:.2}\" y=\"{:.2}\" text-anchor=\"middle\" fill=\"{text_primary}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_tick:.1}\">{}</text>", bottom + fs_tick * 1.32, fmt_val(tick)));
+                    parts.push(format!("<text x=\"{sx:.2}\" y=\"{:.2}\" text-anchor=\"middle\" fill=\"{text_primary}\" font-family=\"{serif_font}\" font-size=\"{fs_tick:.1}\">{}</text>", bottom + fs_tick * 1.32, fmt_val(tick)));
                 } else {
                     let sy = bottom - ((tick - v_min) / (v_max - v_min)) * ph;
                     if show_grid {
                         let dash = if style == "report" { "" } else { " stroke-dasharray=\"4,4\"" };
                         parts.push(format!("<line x1=\"{left:.2}\" y1=\"{sy:.2}\" x2=\"{right:.2}\" y2=\"{sy:.2}\" stroke=\"{grid}\"{dash} stroke-width=\"1.1\"/>"));
                     }
-                    parts.push(format!("<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{text_primary}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_tick:.1}\">{}</text>", left - 9.0, sy + fs_tick * 0.34, fmt_val(tick)));
+                    parts.push(format!("<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{text_primary}\" font-family=\"{serif_font}\" font-size=\"{fs_tick:.1}\">{}</text>", left - 9.0, sy + fs_tick * 0.34, fmt_val(tick)));
                 }
                 tick += step;
             }
@@ -500,10 +501,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 let g_start = (if horizontal { top } else { left }) + ci as f64 * group_span + (group_span - inner_span) / 2.0;
                 if horizontal {
                     let cy = g_start + inner_span / 2.0;
-                    parts.push(render_text_svg(&lbl, left - 9.0, cy + fs_tick * 0.34, fs_tick, text_primary, TextOpts { align: "right", ..Default::default() }));
+                    parts.push(render_text_svg(&lbl, left - 9.0, cy + fs_tick * 0.34, fs_tick, text_primary, TextOpts { align: "right", font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
                 } else {
                     let cx = g_start + inner_span / 2.0;
-                    parts.push(render_text_svg(&lbl, cx, bottom + fs_tick * 1.32, fs_tick, text_primary, TextOpts { align: "center", ..Default::default() }));
+                    parts.push(render_text_svg(&lbl, cx, bottom + fs_tick * 1.32, fs_tick, text_primary, TextOpts { align: "center", font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
                 }
                 for (si, (_, col, vals, errs)) in parsed_series.iter().enumerate() {
                     let Some(&val) = vals.get(ci) else { continue };
@@ -589,15 +590,15 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 for (i, (name, col, _, _)) in parsed_series.iter().enumerate() {
                     let cy = ly + 6.0 * s + row_h * (i as f64 + 0.5);
                     parts.push(format!("<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"2\" fill=\"{col}\"/>", lx + 10.0 * s, cy - 5.5 * s, 12.0 * s, 11.0 * s));
-                    parts.push(render_text_svg(name, lx + 28.0 * s, cy + fs_lbl * 0.34, fs_lbl, text_primary, TextOpts { align: "left", ..Default::default() }));
+                    parts.push(render_text_svg(name, lx + 28.0 * s, cy + fs_lbl * 0.34, fs_lbl, text_primary, TextOpts { align: "left", font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
                 }
             }
 
             if !x_label.trim().is_empty() {
-                parts.push(render_text_svg(x_label, left + pw / 2.0, bottom + (fs_tick * 1.85 + fs_axis * 0.9).round(), fs_axis, text_primary, TextOpts { align: "center", bold: true, ..Default::default() }));
+                parts.push(render_text_svg(x_label, left + pw / 2.0, bottom + (fs_tick * 1.85 + fs_axis * 0.9).round(), fs_axis, text_primary, TextOpts { align: "center", bold: true, font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
             }
             if !y_label.trim().is_empty() {
-                parts.push(render_text_svg(y_label, (left * 0.25).max(22.0), top + ph / 2.0, fs_axis, text_primary, TextOpts { align: "center", bold: true, rotate: Some(-90.0), ..Default::default() }));
+                parts.push(render_text_svg(y_label, (left * 0.25).max(22.0), top + ph / 2.0, fs_axis, text_primary, TextOpts { align: "center", bold: true, rotate: Some(-90.0), font_family: &sans_font, serif_font: &serif_font, ..Default::default() }));
             }
             let label_clipped = bar_legend_clipped
                 || (!title.trim().is_empty() && estimate_width(title, fs_title, false) > layout.width - 16.0)

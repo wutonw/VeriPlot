@@ -1,7 +1,7 @@
 //! Publication-grade pure-Rust 2D SVG renderer matching `exporter.ts` + `plotLayout.ts`.
 
 use super::expr::CompiledExpr;
-use super::latex::{esc_xml, estimate_width, render_text_svg, sanitize_color, TextOpts, SANS_FONT, SERIF_FONT};
+use super::latex::{esc_xml, estimate_width, render_text_svg, sanitize_color, TextOpts};
 use super::{resolve_palette, resolve_palette_name, PrintLayout};
 use crate::math::{compute_fit, parse_series_with_constants, FitRequest};
 use serde_json::{json, Value};
@@ -1646,9 +1646,10 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
     let formula_overlap = !outside && hits_box(f_box, &samples) > 0.0;
     let boxes_overlap = boxes_overlap_fn(l_box, f_box);
 
+    let (sans_font, serif_font) = super::resolve_doc_fonts(doc);
     let mut parts = Vec::<String>::with_capacity(256);
     parts.push(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{SANS_FONT}\">",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" font-family=\"{sans_font}\">",
         layout.width, layout.height, layout.width, layout.height
     ));
     parts.push(format!(
@@ -1677,6 +1678,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             TextOpts {
                 align: "center",
                 bold: true,
+                font_family: &sans_font,
+                serif_font: &serif_font,
                 ..Default::default()
             },
         ));
@@ -1709,7 +1712,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             }
             let lbl = fmt_tick(r_max * ring as f64 / 4.0, r_max / 4.0, false);
             parts.push(format!(
-                "<text x=\"{:.2}\" y=\"{:.2}\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{:.1}\">{}</text>",
+                "<text x=\"{:.2}\" y=\"{:.2}\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{:.1}\">{}</text>",
                 cx + 4.0,
                 cy - rr + fonts.tick * 0.95,
                 colors.text_secondary,
@@ -1730,7 +1733,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
             let lx = cx + th.cos() * (radius + 20.0 * s);
             let ly = cy - th.sin() * (radius + 20.0 * s) + fonts.tick * 0.34;
             parts.push(format!(
-                "<text x=\"{lx:.2}\" y=\"{ly:.2}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{:.1}\">{}</text>",
+                "<text x=\"{lx:.2}\" y=\"{ly:.2}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{:.1}\">{}</text>",
                 colors.text_primary,
                 fonts.tick,
                 polar_angle_label(i)
@@ -2009,6 +2012,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                                         ac,
                                         TextOpts {
                                             align: if near_right { "right" } else { "left" },
+                                            font_family: &sans_font,
+                                            serif_font: &serif_font,
                                             ..Default::default()
                                         },
                                     ));
@@ -2038,6 +2043,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                                         ac,
                                         TextOpts {
                                             align: if use_r { "right" } else { "left" },
+                                            font_family: &sans_font,
+                                            serif_font: &serif_font,
                                             ..Default::default()
                                         },
                                     ));
@@ -2067,6 +2074,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                                     ac,
                                     TextOpts {
                                         align: if near_right { "right" } else { "left" },
+                                        font_family: &sans_font,
+                                        serif_font: &serif_font,
                                         ..Default::default()
                                     },
                                 ));
@@ -2152,7 +2161,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                     colors.text_primary,
                     TextOpts {
                         align: "center",
-                        font_family: SERIF_FONT,
+                        font_family: &serif_font,
+                        serif_font: &serif_font,
                         math_mode: false,
                         ..Default::default()
                     },
@@ -2184,7 +2194,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                 colors.text_primary,
                 TextOpts {
                     align: "right",
-                    font_family: SERIF_FONT,
+                    font_family: &serif_font,
+                    serif_font: &serif_font,
                     math_mode: false,
                     ..Default::default()
                 },
@@ -2214,7 +2225,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                     main.right - major_len
                 ));
                 parts.push(format!(
-                    "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\" fill=\"{r_color}\" font-family=\"{SERIF_FONT}\" font-size=\"{:.1}\">{}</text>",
+                    "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\" fill=\"{r_color}\" font-family=\"{serif_font}\" font-size=\"{:.1}\">{}</text>",
                     main.right + 9.0,
                     sy + fonts.tick * 0.34,
                     fonts.tick,
@@ -2236,6 +2247,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                         align: "center",
                         bold: true,
                         rotate: Some(90.0),
+                        font_family: &sans_font,
+                        serif_font: &serif_font,
                         ..Default::default()
                     },
                 ));
@@ -2297,7 +2310,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                     fmt_tick(tv, r_step, false)
                 };
                 parts.push(format!(
-                    "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{res_fs:.1}\">{}</text>",
+                    "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{res_fs:.1}\">{}</text>",
                     res.left - 9.0,
                     ty + res_fs * 0.34,
                     colors.text_primary,
@@ -2310,7 +2323,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                 res.top + fonts.tick * 0.9,
                 (fonts.tick * 0.85).round(),
                 colors.text_secondary,
-                TextOpts { align: "left", ..Default::default() },
+                TextOpts { align: "left", font_family: &sans_font, serif_font: &serif_font, ..Default::default() },
             ));
             parts.push("<g clip-path=\"url(#resClip)\">".into());
             for ser in &series {
@@ -2361,7 +2374,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                     colors.text_primary,
                     TextOpts {
                         align: "center",
-                        font_family: SERIF_FONT,
+                        font_family: &serif_font,
+                        serif_font: &serif_font,
                         math_mode: false,
                         ..Default::default()
                     },
@@ -2400,6 +2414,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                     align: "center",
                     bold: true,
                     rotate: Some(-90.0),
+                    font_family: &sans_font,
+                    serif_font: &serif_font,
                     ..Default::default()
                 },
             ));
@@ -2469,7 +2485,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                 cy + fonts.legend * 0.35,
                 fonts.legend,
                 colors.text_primary,
-                TextOpts { align: "left", ..Default::default() },
+                TextOpts { align: "left", font_family: &sans_font, serif_font: &serif_font, ..Default::default() },
             ));
         }
     }
@@ -2487,7 +2503,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                 let brace_y = fy + 7.0 * s + brace_h * 0.72;
                 let brace_fs = (brace_h * 0.85).round();
                 parts.push(format!(
-                    "<text x=\"{:.2}\" y=\"{brace_y:.2}\" font-family=\"{SERIF_FONT}\" font-size=\"{brace_fs:.1}\" fill=\"{}\">{{</text>",
+                    "<text x=\"{:.2}\" y=\"{brace_y:.2}\" font-family=\"{serif_font}\" font-size=\"{brace_fs:.1}\" fill=\"{}\">{{</text>",
                     fx + 9.0 * s,
                     row.color
                 ));
@@ -2502,7 +2518,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                 TextOpts {
                     align: "left",
                     math_mode: true,
-                    font_family: SERIF_FONT,
+                    font_family: &serif_font,
+                    serif_font: &serif_font,
                     ..Default::default()
                 },
             ));

@@ -10,7 +10,7 @@ if not data_dir.is_dir():
     data_dir = kit/'data'
 if not data_dir.is_dir():
     data_dir = Path(__file__).resolve().parents[3]/'agent_test_kit'/'data'
-exe = (kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
+exe = next((kit/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (kit/n).exists()), kit/'veriplot')
 out = Path(tempfile.mkdtemp(prefix='run-',dir=Path(__file__).resolve().parent))
 results = dict(exe=str(exe),sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),tests=[])
 def save(name,obj):
@@ -19,7 +19,7 @@ def save(name,obj):
     return path
 def run(*args,data=None):
     return subprocess.run([exe,*args],cwd=kit,input=data,capture_output=True,timeout=30,
-                          creationflags=subprocess.CREATE_NO_WINDOW)
+                          creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 def record(name,passed,**details):
     results['tests'].append(dict(name=name,passed=bool(passed),**details))
     print('PASS' if passed else 'FAIL',name)

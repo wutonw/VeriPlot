@@ -3,11 +3,11 @@ from pathlib import Path
 import base64, hashlib, json, struct, subprocess, sys, tempfile, xml.etree.ElementTree as ET, zlib
 root=Path(__file__).resolve().parent
 kit=Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'agent_test_kit').resolve()
-exe=(kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
+exe = next((kit/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (kit/n).exists()), kit/'veriplot')
 out=Path(tempfile.mkdtemp(prefix='integration-',dir=root))
 print(out)
 def invoke(*args,data=None,fail=False):
-    p=subprocess.run([exe,*args],cwd=out,creationflags=subprocess.CREATE_NO_WINDOW,input=data,capture_output=True,timeout=35)
+    p=subprocess.run([exe,*args],cwd=out,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),input=data,capture_output=True,timeout=35)
     if (p.returncode!=0)!=fail:raise RuntimeError((args,p.returncode,(p.stderr+p.stdout).decode(errors='replace')[:500]))
     return p.stdout.decode()
 def save(name,obj):

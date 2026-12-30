@@ -8,7 +8,7 @@
 
 **Deterministic, zero-dependency scientific plotting & quantitative analysis engine for AI agents and researchers.**
 
-VeriPlot is a lightweight (~8.8 MB) local-first desktop app, CLI, and zero-port stdio MCP server written in **Rust + Tauri 2**. Its headless rendering pipeline (`2D`, `stats`, `3D`/`heatmap`) runs **100% pure Rust on CPU** with **no Python, no Node, no network ports, and no WebView2 dependency**.
+VeriPlot is a lightweight local-first desktop app, CLI, and zero-port stdio MCP server written in **Rust + Tauri 2** (Windows GUI ~8.8 MB; **Linux static `musl` headless CLI/MCP** available in **Lite** and **CJK** variants). Its headless rendering pipeline (`2D`, `stats`, `3D`/`heatmap`) runs **100% pure Rust on CPU** with **no Python, no Node, no network ports, and no WebView2/GTK dependency**.
 
 ---
 
@@ -24,7 +24,7 @@ VeriPlot is a lightweight (~8.8 MB) local-first desktop app, CLI, and zero-port 
 
 ## Why VeriPlot?
 
-1. **Zero-Dependency Single Binary**: Drop one ~8.8 MB executable on Windows — no Conda environments, no matplotlib dependency hell, no background daemon ports.
+1. **Zero-Dependency Single Binary**: Drop one executable on **Windows** or **Linux** (static `x86_64-unknown-linux-musl` binary for Ubuntu/Debian/Alpine containers & cloud bots) — no Conda environments, no matplotlib dependency hell, no background daemon ports.
 2. **Byte-Level Determinism**: Identical specs produce reproducible PNG, LZW TIFF, SVG, and vector PDF outputs across runs — making visual regression testing trivial.
 3. **Scientific Metadata Contract**: Every render emits a machine-readable JSON report detailing:
    - `rawPoints`, `renderedPoints`, `analysisPoints`, and `analysisSource` (**rendering downsampling never silently alters curve fits**)
@@ -48,6 +48,7 @@ VeriPlot is a lightweight (~8.8 MB) local-first desktop app, CLI, and zero-port 
   - **SVG** (`.svg`) with physical dimensions
   - Journal presets: `nature`, `ieee`, `acs`, `paper`, `report`
   - Colorblind-safe palettes: `okabe-ito`, `tol-bright`, `nature`, `ieee`, `grayscale` (auto line-style cycling for monochrome print)
+- **Cross-Platform Font Selection**: Choose any font via `"fontFamily"` in JSON, `--font-dir <dir|file>`, `VERIPLOT_FONT_DIR`, or `<exe_dir>/fonts/`, and inspect loaded fonts with `--fonts`. Embedded KaTeX fonts guarantee English/math plots work even on bare Linux containers.
 - **Built for AI Agents**: Zero-port stdio MCP server (10 tools), strict `--validate` with Levenshtein typo suggestions, segmented `--schema`, minimal `--example`, and live file hot-reload in GUI (`--open live.json`).
 
 ---
@@ -71,8 +72,23 @@ VeriPlot is a lightweight (~8.8 MB) local-first desktop app, CLI, and zero-port 
 # 5. High-throughput single-process batch rendering
 .\veriplot.exe --batch manifest.json --strict
 
-# 6. Open in desktop GUI with live mtime hot-reload (0.7s polling)
+# 6. Open in desktop GUI with live mtime hot-reload (0.7s polling, Windows GUI build)
 .\veriplot.exe --open fig1.json
+```
+
+### Linux Headless (Cloud Bots / Containers / CI)
+
+Two static `musl` Linux builds are produced by GitHub Actions on every release tag:
+- **Lite** (`VeriPlot-vX.Y.Z-linux-x86_64-lite.tar.gz`): smallest binary; uses embedded KaTeX fonts for English/math and auto-discovers system CJK fonts (`fonts-noto-cjk`, `wqy`), `VERIPLOT_FONT_DIR`, or `--font-dir`.
+- **CJK** (`VeriPlot-vX.Y.Z-linux-x86_64-cjk.tar.gz`): includes SIL OFL 1.1 `fonts/NotoSansSC-Regular.otf` for out-of-the-box Chinese plots on bare containers.
+
+```bash
+curl -fsSL -L "https://github.com/wutonw/VeriPlot/releases/latest/download/VeriPlot-v2.1.0-linux-x86_64-cjk.tar.gz" | tar -xz
+./veriplot --doctor --strict
+./veriplot --fonts
+./veriplot --render fig1.json --out fig1.pdf --width-mm 89 --strict
+# Or bring your own .ttf/.otf/.ttc font:
+./veriplot --font-dir /path/to/fonts --render fig1.json --out fig1.png --strict
 ```
 
 ### Example `veriplot/v1` Spec (Nature + Okabe-Ito + WLS)

@@ -9,7 +9,7 @@ import tempfile
 
 root = Path(__file__).resolve().parent
 kit = Path(sys.argv[1] if len(sys.argv)>1 else root.parents[2]/'agent_test_kit').resolve()
-exe = (kit/'veriplot.exe') if (kit/'veriplot.exe').exists() else (kit/'画个图吧.exe')
+exe = next((kit/n for n in ('veriplot.exe','veriplot','画个图吧.exe') if (kit/n).exists()), kit/'veriplot')
 out = Path(tempfile.mkdtemp(prefix='publication-', dir=root))
 print(out)
 results = dict(exeSHA256=hashlib.sha256(exe.read_bytes()).hexdigest(), tests=[], figures={})
@@ -25,7 +25,7 @@ def check(name, passed):
 
 def cli(*args, data=None, fail=False):
     p = subprocess.run([exe,*args],cwd=out,input=data,capture_output=True,timeout=40,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
+                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     assert (p.returncode!=0)==fail,(args,p.returncode,p.stderr.decode(errors='replace')[:500])
     return p.stdout.decode('utf8')
 

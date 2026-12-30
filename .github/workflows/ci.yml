@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  verify:
+  verify-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +46,80 @@ jobs:
           $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/user --remap-path-prefix=$env:CARGO_HOME=/cargo --remap-path-prefix=$env:RUSTUP_HOME=/rustup --remap-path-prefix=$env:GITHUB_WORKSPACE=/veriplot"
           cargo run --quiet --locked -- --doctor --strict
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo run --quiet --locked -- --fonts | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo run --quiet --locked -- --inspect ../tests/review/data/iv_sensor.csv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo run --quiet --locked -- --validate ../tests/review/print/standard.json --strict
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  verify-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux static build & font dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools fonts-noto-cjk
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python test dependency
+        run: pip install pillow
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: linux-headless
+
+      - name: Run headless Rust unit tests
+        working-directory: src-tauri
+        run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/user --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup --remap-path-prefix=$GITHUB_WORKSPACE=/veriplot"
+          cargo test --lib --locked --no-default-features
+
+      - name: Build static Linux headless binary (musl)
+        working-directory: src-tauri
+        run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/user --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup --remap-path-prefix=$GITHUB_WORKSPACE=/veriplot"
+          cargo build --release --locked --no-default-features --target x86_64-unknown-linux-musl
+
+      - name: Privacy check & full Linux regression suite
+        run: |
+          BIN="src-tauri/target/x86_64-unknown-linux-musl/release/veriplot"
+          python3 - <<'PY'
+          import os, pathlib
+          p = pathlib.Path("src-tauri/target/x86_64-unknown-linux-musl/release/veriplot")
+          blob = p.read_bytes().lower()
+          for needle in [os.environ["HOME"], os.environ["GITHUB_WORKSPACE"]]:
+              b = needle.lower().encode()
+              c = blob.count(b)
+              assert c == 0, f"Found {c} leaked occurrences of {needle!r}"
+          print("Privacy check OK:", p.stat().st_size, "bytes")
+          PY
+          STAGE="$(mktemp -d)"
+          cp "$BIN" "$STAGE/veriplot"
+          chmod +x "$STAGE/veriplot"
+          cp -r tests/review/data "$STAGE/data"
+          "$STAGE/veriplot" --doctor --strict
+          "$STAGE/veriplot" --fonts | head -n 40
+          "$STAGE/veriplot" --inspect "$STAGE/data/iv_sensor.csv"
+          "$STAGE/veriplot" --validate tests/review/print/standard.json --strict
+          for suite in layout agent boundary; do
+            python3 -X utf8 "tests/review/${suite}.py" "$STAGE/veriplot"
+          done
+          for suite in regression publication acceptance integration; do
+            python3 -X utf8 "tests/review/${suite}.py" "$STAGE"
+          done
+          rm -rf "$STAGE"

@@ -6,7 +6,7 @@
 //! Z-buffer / bilinear / depth-sorted rasterization onto `tiny_skia::Pixmap`.
 
 use super::expr::CompiledExpr2D;
-use super::latex::{esc_xml, estimate_width, render_text_svg, TextOpts, SANS_FONT, SERIF_FONT};
+use super::latex::{esc_xml, estimate_width, render_text_svg, TextOpts};
 use super::PrintLayout;
 use crate::math::parse_series_with_constants;
 use base64::{engine::general_purpose, Engine as _};
@@ -1271,6 +1271,8 @@ fn push_axes_labels_svg(
     scale: f64,
     fs_tick: f64,
     fs_axis: f64,
+    sans_font: &str,
+    serif_font: &str,
 ) {
     let (fx_sign, fy_sign, zc) = front_anchors(cam, z_half);
     let nx = |v: f64| -1.0 + ((v - x_min) / (x_max - x_min).max(1e-18)) * 2.0;
@@ -1311,7 +1313,7 @@ fn push_axes_labels_svg(
             p0.sx, p0.sy, p1.sx, p1.sy, colors.axis
         ));
         out.push(format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{tf:.1}\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{tf:.1}\">{}</text>",
             lp.sx,
             lp.sy + tf * 0.34,
             colors.text_secondary,
@@ -1328,7 +1330,7 @@ fn push_axes_labels_svg(
             p0.sx, p0.sy, p1.sx, p1.sy, colors.axis
         ));
         out.push(format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{tf:.1}\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{tf:.1}\">{}</text>",
             lp.sx,
             lp.sy + tf * 0.34,
             colors.text_secondary,
@@ -1344,7 +1346,7 @@ fn push_axes_labels_svg(
                 p0.sx, p0.sy, p0.sx - 5.0, p0.sy, colors.axis
             ));
             out.push(format!(
-                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{tf:.1}\">{}</text>",
+                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{tf:.1}\">{}</text>",
                 p0.sx - 9.0,
                 p0.sy + tf * 0.34,
                 colors.text_secondary,
@@ -1362,7 +1364,7 @@ fn push_axes_labels_svg(
             lp.sy + lbl_fs * 0.32,
             lbl_fs,
             colors.text_primary,
-            TextOpts { align: "center", bold: true, ..Default::default() },
+            TextOpts { align: "center", bold: true, font_family: sans_font, serif_font, ..Default::default() },
         ));
     }
     if !y_label.trim().is_empty() {
@@ -1373,7 +1375,7 @@ fn push_axes_labels_svg(
             lp.sy + lbl_fs * 0.32,
             lbl_fs,
             colors.text_primary,
-            TextOpts { align: "center", bold: true, ..Default::default() },
+            TextOpts { align: "center", bold: true, font_family: sans_font, serif_font, ..Default::default() },
         ));
     }
     if show_z && !z_label.trim().is_empty() {
@@ -1385,7 +1387,7 @@ fn push_axes_labels_svg(
             lp.sy,
             (fs_axis * 0.82).round(),
             colors.text_primary,
-            TextOpts { align: "center", bold: true, rotate: Some(-90.0), ..Default::default() },
+            TextOpts { align: "center", bold: true, rotate: Some(-90.0), font_family: sans_font, serif_font, ..Default::default() },
         ));
     }
 }
@@ -1401,6 +1403,8 @@ fn push_colorbar_svg(
     z_label: &str,
     colors: ThemeColors,
     fs_tick: f64,
+    sans_font: &str,
+    serif_font: &str,
 ) {
     out.push(format!(
         "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" fill=\"url(#cmapGrad)\" stroke=\"{}\" stroke-width=\"1.2\"/>",
@@ -1415,7 +1419,7 @@ fn push_colorbar_svg(
             x + w, x + w + 4.0, colors.axis
         ));
         out.push(format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{tf:.1}\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{tf:.1}\">{}</text>",
             x + w + 8.0,
             ty + tf * 0.34,
             colors.text_primary,
@@ -1429,12 +1433,12 @@ fn push_colorbar_svg(
             y - (fs_tick * 0.95).round(),
             (fs_tick * 0.92).round(),
             colors.text_primary,
-            TextOpts { align: "center", bold: true, ..Default::default() },
+            TextOpts { align: "center", bold: true, font_family: sans_font, serif_font, ..Default::default() },
         ));
     }
 }
 
-fn push_title_svg(out: &mut Vec<String>, title: &str, width: f64, fs_title: f64, scale: f64, full_bleed: bool, colors: ThemeColors) {
+fn push_title_svg(out: &mut Vec<String>, title: &str, width: f64, fs_title: f64, scale: f64, full_bleed: bool, colors: ThemeColors, sans_font: &str, serif_font: &str) {
     if title.trim().is_empty() {
         return;
     }
@@ -1453,7 +1457,7 @@ fn push_title_svg(out: &mut Vec<String>, title: &str, width: f64, fs_title: f64,
             top_y + bh * 0.54 + fs_title * 0.32,
             fs_title,
             colors.text_primary,
-            TextOpts { align: "center", bold: true, ..Default::default() },
+            TextOpts { align: "center", bold: true, font_family: sans_font, serif_font, ..Default::default() },
         ));
     } else {
         out.push(render_text_svg(
@@ -1462,14 +1466,14 @@ fn push_title_svg(out: &mut Vec<String>, title: &str, width: f64, fs_title: f64,
             (46.0 * scale).round(),
             fs_title,
             colors.text_primary,
-            TextOpts { align: "center", bold: true, ..Default::default() },
+            TextOpts { align: "center", bold: true, font_family: sans_font, serif_font, ..Default::default() },
         ));
     }
 }
 
-fn wrap_svg(width: f64, height: f64, body: &[String]) -> String {
+fn wrap_svg(width: f64, height: f64, body: &[String], sans_font: &str) -> String {
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" font-family=\"{SANS_FONT}\">\n{}\n</svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" font-family=\"{sans_font}\">\n{}\n</svg>",
         body.join("\n")
     )
 }
@@ -1485,6 +1489,9 @@ fn empty_quality() -> Value {
 
 pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Result<Field3DScene, String> {
     let f = doc.get("field3d").and_then(Value::as_object).ok_or("缺少 field3d 配置")?;
+    let (sans_font, serif_font) = super::resolve_doc_fonts(doc);
+    let sans_font = sans_font.as_str();
+    let serif_font = serif_font.as_str();
     let kind = f.get("kind").and_then(Value::as_str).unwrap_or("surface");
     let title = doc.get("title").and_then(Value::as_str).unwrap_or("");
     let style = doc.get("style").and_then(Value::as_str).unwrap_or("paper");
@@ -1652,11 +1659,11 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
 
         push_axes_labels_svg(
             &mut front, &cam, z_half, x_min, x_max, y_min, y_max, z_min, z_max,
-            elevation, x_label, y_label, z_label, colors, s, fs_tick, fs_axis,
+            elevation, x_label, y_label, z_label, colors, s, fs_tick, fs_axis, sans_font, serif_font,
         );
         let cb_h = (h * 0.56).min(360.0);
-        push_colorbar_svg(&mut front, w - cb_space + 10.0, (h - cb_h) / 2.0 + 16.0, 18.0, cb_h, z_min, z_max, z_label, colors, fs_tick);
-        push_title_svg(&mut front, title, w, fs_title, s, false, colors);
+        push_colorbar_svg(&mut front, w - cb_space + 10.0, (h - cb_h) / 2.0 + 16.0, 18.0, cb_h, z_min, z_max, z_label, colors, fs_tick, sans_font, serif_font);
+        push_title_svg(&mut front, title, w, fs_title, s, false, colors, sans_font, serif_font);
 
         let report = json!({
             "mode": "3d",
@@ -1675,8 +1682,8 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
         });
 
         return Ok(Field3DScene {
-            back_svg: wrap_svg(w, h, &back),
-            front_svg: wrap_svg(w, h, &front),
+            back_svg: wrap_svg(w, h, &back, sans_font),
+            front_svg: wrap_svg(w, h, &front, sans_font),
             overlay,
             embedded_images,
             report,
@@ -1732,9 +1739,9 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
                 h / 2.0,
                 16.0 * s,
                 colors.text_muted,
-                TextOpts { align: "center", ..Default::default() },
+                TextOpts { align: "center", font_family: sans_font, serif_font, ..Default::default() },
             ));
-            push_title_svg(&mut front, title, w, fs_title, s, false, colors);
+            push_title_svg(&mut front, title, w, fs_title, s, false, colors, sans_font, serif_font);
             let report = json!({
                 "mode": "3d",
                 "kind": kind,
@@ -1747,8 +1754,8 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
                 "quality": empty_quality(),
             });
             return Ok(Field3DScene {
-                back_svg: wrap_svg(w, h, &back),
-                front_svg: wrap_svg(w, h, &front),
+                back_svg: wrap_svg(w, h, &back, sans_font),
+                front_svg: wrap_svg(w, h, &front, sans_font),
                 overlay: None,
                 embedded_images: 0,
                 report,
@@ -1790,7 +1797,7 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
         if full_bleed {
             cb_backdrop(&mut front);
             let cb_h = (h * 0.56).min(340.0);
-            push_colorbar_svg(&mut front, w - cb_space + 8.0, (h - cb_h) / 2.0 + 12.0, 18.0, cb_h, z_min, z_max, z_label, colors, fs_tick);
+            push_colorbar_svg(&mut front, w - cb_space + 8.0, (h - cb_h) / 2.0 + 12.0, 18.0, cb_h, z_min, z_max, z_label, colors, fs_tick, sans_font, serif_font);
         } else {
             front.push(format!(
                 "<rect x=\"{pad_left:.1}\" y=\"{pad_top:.1}\" width=\"{pw:.1}\" height=\"{ph:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"1.5\"/>",
@@ -1804,7 +1811,7 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
                     front.push(format!("<line x1=\"{sx:.1}\" y1=\"{pad_top:.1}\" x2=\"{sx:.1}\" y2=\"{:.1}\" stroke=\"{}\" stroke-width=\"1.3\"/>", pad_top + tick_len, colors.axis));
                 }
                 front.push(format!(
-                    "<text x=\"{sx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_tick:.1}\">{}</text>",
+                    "<text x=\"{sx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{fs_tick:.1}\">{}</text>",
                     bottom + fs_tick * 1.32, colors.text_primary, esc_xml(&lbl)
                 ));
             }
@@ -1815,7 +1822,7 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
                     front.push(format!("<line x1=\"{right:.1}\" y1=\"{sy:.1}\" x2=\"{:.1}\" y2=\"{sy:.1}\" stroke=\"{}\" stroke-width=\"1.3\"/>", right - tick_len, colors.axis));
                 }
                 front.push(format!(
-                    "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"{}\" font-family=\"{SERIF_FONT}\" font-size=\"{fs_tick:.1}\">{}</text>",
+                    "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"{}\" font-family=\"{serif_font}\" font-size=\"{fs_tick:.1}\">{}</text>",
                     pad_left - 10.0, sy + fs_tick * 0.34, colors.text_primary, esc_xml(&lbl)
                 ));
             }
@@ -1826,7 +1833,7 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
                     bottom + (fs_tick * 1.85 + fs_axis * 0.9).round(),
                     fs_axis,
                     colors.text_primary,
-                    TextOpts { align: "center", bold: true, ..Default::default() },
+                    TextOpts { align: "center", bold: true, font_family: sans_font, serif_font, ..Default::default() },
                 ));
             }
             if !y_label.trim().is_empty() {
@@ -1836,12 +1843,12 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
                     pad_top + ph / 2.0,
                     fs_axis,
                     colors.text_primary,
-                    TextOpts { align: "center", bold: true, rotate: Some(-90.0), ..Default::default() },
+                    TextOpts { align: "center", bold: true, rotate: Some(-90.0), font_family: sans_font, serif_font, ..Default::default() },
                 ));
             }
-            push_colorbar_svg(&mut front, right + 20.0, pad_top, 18.0, ph, z_min, z_max, z_label, colors, fs_tick);
+            push_colorbar_svg(&mut front, right + 20.0, pad_top, 18.0, ph, z_min, z_max, z_label, colors, fs_tick, sans_font, serif_font);
         }
-        push_title_svg(&mut front, title, w, fs_title, s, full_bleed, colors);
+        push_title_svg(&mut front, title, w, fs_title, s, full_bleed, colors, sans_font, serif_font);
 
         let report = json!({
             "mode": "3d",
@@ -1856,8 +1863,8 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
         });
 
         return Ok(Field3DScene {
-            back_svg: wrap_svg(w, h, &back),
-            front_svg: wrap_svg(w, h, &front),
+            back_svg: wrap_svg(w, h, &back, sans_font),
+            front_svg: wrap_svg(w, h, &front, sans_font),
             overlay: Some(RasterOverlay::Heatmap {
                 zs,
                 n,
@@ -2021,14 +2028,14 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
     if !full_bleed {
         push_axes_labels_svg(
             &mut front, &cam, z_half, x_min, x_max, y_min, y_max, z_min, z_max,
-            elevation, x_label, y_label, z_label, colors, s, fs_tick, fs_axis,
+            elevation, x_label, y_label, z_label, colors, s, fs_tick, fs_axis, sans_font, serif_font,
         );
     } else {
         cb_backdrop(&mut front);
     }
     let cb_h = (h * 0.56).min(350.0);
-    push_colorbar_svg(&mut front, w - cb_space + 10.0, (h - cb_h) / 2.0 + 16.0, 18.0, cb_h, z_min, z_max, z_label, colors, fs_tick);
-    push_title_svg(&mut front, title, w, fs_title, s, full_bleed, colors);
+    push_colorbar_svg(&mut front, w - cb_space + 10.0, (h - cb_h) / 2.0 + 16.0, 18.0, cb_h, z_min, z_max, z_label, colors, fs_tick, sans_font, serif_font);
+    push_title_svg(&mut front, title, w, fs_title, s, full_bleed, colors, sans_font, serif_font);
 
     let report = json!({
         "mode": "3d",
@@ -2043,8 +2050,8 @@ pub fn render_field3d(doc: &Value, layout: &PrintLayout, for_svg: bool) -> Resul
     });
 
     Ok(Field3DScene {
-        back_svg: wrap_svg(w, h, &back),
-        front_svg: wrap_svg(w, h, &front),
+        back_svg: wrap_svg(w, h, &back, sans_font),
+        front_svg: wrap_svg(w, h, &front, sans_font),
         overlay: Some(RasterOverlay::Surface {
             verts,
             n,

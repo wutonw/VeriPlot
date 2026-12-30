@@ -159,12 +159,26 @@ fn run_render_child(
         Ok((output.status.success(), bytes, report_val))
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        if let Some(v)=crate::startup::child_error(&stderr) {return Err(v.to_string());}
+        if let Some(v)=startup_child_error(&stderr) {return Err(v.to_string());}
         Err(if stderr.is_empty() {
             format!("渲染失败 (exit={:?})", output.status.code())
         } else {
             stderr
         })
+    }
+}
+
+fn startup_child_error(text: &str) -> Option<Value> {
+    #[cfg(feature = "gui")]
+    {
+        crate::startup::child_error(text)
+    }
+    #[cfg(not(feature = "gui"))]
+    {
+        text.lines()
+            .rev()
+            .filter_map(|s| serde_json::from_str::<Value>(s).ok())
+            .find(|v| v["stage"] == "webview_startup")
     }
 }
 
@@ -667,7 +681,7 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                         ],
                     ),
                     Err(e) => {
-                        let mut body=crate::startup::child_error(&e).unwrap_or_else(||json!({"ok":false,"code":"UPDATE_FAILED","message":e}));
+                        let mut body=startup_child_error(&e).unwrap_or_else(||json!({"ok":false,"code":"UPDATE_FAILED","message":e}));
                         body["saved"]=json!(false);
                         json_result(&body,true)
                     },
@@ -855,7 +869,7 @@ fn handle_tool_call(name: &str, args: &Value) -> Value {
                 }
                 Ok(res) => {
                     let stderr = String::from_utf8_lossy(&res.stderr);
-                    if let Some(v)=crate::startup::child_error(&stderr){return json_result(&v,true);}
+                    if let Some(v)=startup_child_error(&stderr){return json_result(&v,true);}
                     text_result(
                         format!("批量渲染失败 (exit={:?}): {}", res.status.code(), stderr.trim()),
                         true,
@@ -994,7 +1008,7 @@ pub fn run_stdio_mcp() {
                 "capabilities": { "tools": {} },
                 "serverInfo": {
                     "name": "veriplot",
-                    "version": "2.0.4"
+                    "version": "2.1.0"
                 }
             }),
             "ping" => json!({}),

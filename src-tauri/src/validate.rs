@@ -630,6 +630,7 @@ pub fn validate_spec_value(root: &Value, base_dir: Option<&Path>, strict: bool) 
         "palette",
         "exportPreset",
         "fontScale",
+        "fontFamily",
         "theme",
         "showGrid",
         "boxFrame",
@@ -660,6 +661,29 @@ pub fn validate_spec_value(root: &Value, base_dir: Option<&Path>, strict: bool) 
     );
     check_enum(obj.get("theme"), "theme", &["light", "dark"], &mut errors);
     check_range(obj.get("fontScale"), "fontScale", 0.6, 1.6, &mut errors);
+    if let Some(ff) = obj.get("fontFamily").filter(|v| !v.is_null()) {
+        match ff.as_str() {
+            Some(s) if crate::native::latex::is_valid_font_family(s) => {}
+            Some(_) => push_error(
+                &mut errors,
+                "INVALID_FONT_FAMILY",
+                "fontFamily",
+                "fontFamily 须为 1~80 个字符的合法字体名，且不得包含 < > \" ' & ; \\ { } 或控制字符",
+                Some(ff.clone()),
+                None,
+                Some("可用 --fonts 查看当前环境可用字体名".into()),
+            ),
+            None => push_error(
+                &mut errors,
+                "INVALID_TYPE",
+                "fontFamily",
+                "fontFamily 必须是字符串",
+                Some(ff.clone()),
+                None,
+                None,
+            ),
+        }
+    }
 
     let mode = match obj.get("mode") {
         Some(v) if matches!(v.as_str(), Some("2d") | Some("stats") | Some("3d")) => {
@@ -1856,5 +1880,32 @@ mod tests {
             "kind":"surface","expr":"log(x^2+1, 10) + lg(y^2+1) + 2x"
         }});
         assert!(validate_spec_value(&ok_expr_3d, None, true).ok);
+    }
+
+    #[test]
+    fn font_family_validation_accepts_clean_and_rejects_injection() {
+        for ok_name in ["SimSun", "Noto Sans SC", "Times New Roman", "Microsoft YaHei"] {
+            let doc = json!({
+                "apiVersion": "veriplot/v1",
+                "mode": "2d",
+                "fontFamily": ok_name,
+                "plot2d": { "series": [{ "x": [0, 1], "y": [0, 1] }] }
+            });
+            let rep = validate_spec_value(&doc, None, true);
+            assert!(rep.ok, "expected ok for {ok_name}, got {:?}", rep.errors);
+        }
+        for bad_name in ["Arial\" onclick=\"x", "Foo'bar", "A<b>C", "", "   ", "A;B"] {
+            let doc = json!({
+                "apiVersion": "veriplot/v1",
+                "mode": "2d",
+                "fontFamily": bad_name,
+                "plot2d": { "series": [{ "x": [0, 1], "y": [0, 1] }] }
+            });
+            let rep = validate_spec_value(&doc, None, true);
+            assert!(
+                !rep.ok && rep.errors.iter().any(|e| e.code == "INVALID_FONT_FAMILY"),
+                "expected INVALID_FONT_FAMILY for {bad_name:?}, got {rep:?}"
+            );
+        }
     }
 }

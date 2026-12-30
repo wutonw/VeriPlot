@@ -6,8 +6,29 @@
 
 use std::fmt::Write;
 
-pub const SERIF_FONT: &str = "'Times New Roman', 'KaTeX_Main', 'Microsoft YaHei', serif";
-pub const SANS_FONT: &str = "'Microsoft YaHei', 'Arial', sans-serif";
+pub const SERIF_FONT: &str = "'Times New Roman', 'KaTeX_Main', 'Noto Serif CJK SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei', 'Microsoft YaHei', serif";
+pub const SANS_FONT: &str = "'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif";
+
+/// Strict validator for user-supplied CSS `fontFamily` names to prevent SVG attribute injection.
+pub fn is_valid_font_family(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let len = trimmed.chars().count();
+    if len == 0 || len > 80 {
+        return false;
+    }
+    trimmed.chars().all(|c| {
+        !c.is_control()
+            && !matches!(c, '<' | '>' | '"' | '\'' | '&' | ';' | '\\' | '{' | '}')
+    })
+}
+
+pub fn sanitize_font_family(raw: &str) -> Option<String> {
+    if is_valid_font_family(raw) {
+        Some(raw.trim().to_string())
+    } else {
+        None
+    }
+}
 
 pub fn esc_xml(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
@@ -522,7 +543,7 @@ pub fn estimate_width(text: &str, font_size: f64, math_mode: bool) -> f64 {
     nodes.iter().map(|n| node_width(n, font_size)).sum()
 }
 
-fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
+fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, serif_font: &str, out: &mut String) {
     let mut pending_dy: f64 = 0.0;
     let mut pending_dx: f64 = 0.0;
     for node in nodes {
@@ -538,7 +559,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                     pending_dy = 0.0;
                 }
                 if *is_math {
-                    let _ = write!(attrs, " font-family=\"{SERIF_FONT}\"");
+                    let _ = write!(attrs, " font-family=\"{serif_font}\"");
                 }
                 if *italic {
                     attrs.push_str(" font-style=\"italic\"");
@@ -553,7 +574,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                 if pending_dy.abs() > 0.01 {
                     let _ = write!(attrs, " dy=\"{pending_dy:.2}\"");
                 }
-                let _ = write!(attrs, " font-family=\"{SERIF_FONT}\"");
+                let _ = write!(attrs, " font-family=\"{serif_font}\"");
                 if *italic {
                     attrs.push_str(" font-style=\"italic\"");
                 }
@@ -562,7 +583,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                 let dx_back = dx_back_em * font_size;
                 let _ = write!(
                     out,
-                    "<tspan font-family=\"{SERIF_FONT}\" font-style=\"normal\" dx=\"{dx_back:.2}\" dy=\"{dy:.2}\">{accent_ch}</tspan>"
+                    "<tspan font-family=\"{serif_font}\" font-style=\"normal\" dx=\"{dx_back:.2}\" dy=\"{dy:.2}\">{accent_ch}</tspan>"
                 );
                 // Restore baseline and advance past the accent glyph width (~0.34em for small tilde/macron/hat).
                 pending_dy = -dy;
@@ -580,7 +601,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                 };
                 let _ = write!(
                     out,
-                    "<tspan font-family=\"{SERIF_FONT}\" font-size=\"{sub_fs:.2}\"{dx_attr} dy=\"{:.2}\">",
+                    "<tspan font-family=\"{serif_font}\" font-size=\"{sub_fs:.2}\"{dx_attr} dy=\"{:.2}\">",
                     pending_dy + shift
                 );
                 for c in children {
@@ -592,7 +613,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                                 out.push_str(&esc_xml(t));
                             }
                         }
-                        _ => render_nodes_tspans(std::slice::from_ref(c), sub_fs, out),
+                        _ => render_nodes_tspans(std::slice::from_ref(c), sub_fs, serif_font, out),
                     }
                 }
                 out.push_str("</tspan>");
@@ -610,7 +631,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                 };
                 let _ = write!(
                     out,
-                    "<tspan font-family=\"{SERIF_FONT}\" font-size=\"{sub_fs:.2}\"{dx_attr} dy=\"{:.2}\">",
+                    "<tspan font-family=\"{serif_font}\" font-size=\"{sub_fs:.2}\"{dx_attr} dy=\"{:.2}\">",
                     pending_dy + shift
                 );
                 for c in children {
@@ -622,7 +643,7 @@ fn render_nodes_tspans(nodes: &[MathNode], font_size: f64, out: &mut String) {
                                 out.push_str(&esc_xml(t));
                             }
                         }
-                        _ => render_nodes_tspans(std::slice::from_ref(c), sub_fs, out),
+                        _ => render_nodes_tspans(std::slice::from_ref(c), sub_fs, serif_font, out),
                     }
                 }
                 out.push_str("</tspan>");
@@ -641,6 +662,7 @@ pub struct TextOpts<'a> {
     pub math_mode: bool,
     pub rotate: Option<f64>,
     pub font_family: &'a str,
+    pub serif_font: &'a str,
 }
 
 impl<'a> Default for TextOpts<'a> {
@@ -651,6 +673,7 @@ impl<'a> Default for TextOpts<'a> {
             math_mode: false,
             rotate: None,
             font_family: SANS_FONT,
+            serif_font: SERIF_FONT,
         }
     }
 }
@@ -678,7 +701,7 @@ pub fn render_text_svg(
         parse_mixed(text)
     };
     let mut inner = String::new();
-    render_nodes_tspans(&nodes, font_size, &mut inner);
+    render_nodes_tspans(&nodes, font_size, opts.serif_font, &mut inner);
     let safe_fill = esc_xml(&sanitize_color(fill, "#141413"));
     let transform = opts
         .rotate
