@@ -454,8 +454,11 @@ export function buildPlotSvg(
 
     // 右 Y 轴刻度与标签
     if (hasRight) {
-      const rightEntry = entries.find((e) => e.curve.visible && e.curve.yAxis === 'right');
-      const rColor = sanitizeColor(rightEntry?.curve.color, colors.textPrimary);
+      const rightEntries = entries.filter((e) => e.curve.visible && e.curve.yAxis === 'right');
+      const rColor =
+        rightEntries.length === 1
+          ? sanitizeColor(rightEntries[0].curve.color, colors.textPrimary)
+          : colors.axis;
       parts.push(`<line x1="${main.right}" y1="${main.top}" x2="${main.right}" y2="${main.bottom}" stroke="${rColor}" stroke-width="1.6"/>`);
       for (const t of y2Ticks) {
         const sy = mapYToScreen(t.value, main, y2Vp, false, invY2);

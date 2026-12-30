@@ -618,7 +618,10 @@ fn prepare_series(
         .unwrap_or(MARKERS[idx % MARKERS.len()])
         .to_string();
     let y_offset = raw.get("yOffset").and_then(Value::as_f64).unwrap_or(0.0);
-    let show_formula = raw.get("showFormula").and_then(Value::as_bool).unwrap_or(true);
+    let show_formula = raw
+        .get("showFormula")
+        .and_then(Value::as_bool)
+        .unwrap_or(fit_type != "spline");
 
     if is_formula {
         let samples = 360usize;
@@ -1635,6 +1638,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
         }
     }
 
+    let axis_width = if outside { layout.width - rail } else { layout.width };
     let box_clipped = [l_box, f_box].iter().any(|b| {
         b.h > 0.0 && (b.x < 0.0 || b.x + b.w > layout.width || b.y < 0.0 || b.y + b.h > layout.height)
     });
@@ -1685,6 +1689,7 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
     let mut x_full_label = x_label.to_string();
     let mut y_full_label = y_label.to_string();
     let mut y2_full_label = y2_label.to_string();
+    let mut y2_label_x: Option<f64> = None;
 
     if is_polar {
         let cx = main.left + main.width / 2.0;
@@ -2188,11 +2193,15 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
 
         // Right Y axis
         if has_right {
-            let r_color = series
+            let right_series: Vec<&PreparedSeries> = series
                 .iter()
-                .find(|sr| sr.visible && sr.right_axis)
-                .map(|sr| sr.color.as_str())
-                .unwrap_or(colors.text_primary);
+                .filter(|sr| sr.visible && sr.right_axis)
+                .collect();
+            let r_color = if right_series.len() == 1 {
+                right_series[0].color.as_str()
+            } else {
+                colors.axis
+            };
             parts.push(format!(
                 "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{r_color}\" stroke-width=\"1.6\"/>",
                 main.right, main.top, main.right, main.bottom
@@ -2212,7 +2221,8 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
                     esc_xml(&t.label)
                 ));
             }
-            let r_x = layout.width - ((layout.width - main.right) * 0.24).max(20.0);
+            let r_x = axis_width - ((axis_width - main.right) * 0.24).max(20.0);
+            y2_label_x = Some(r_x);
             let y2_full = format!("{y2_label}{}", y2_axis.suffix);
             y2_full_label = y2_full.clone();
             if !y2_full.trim().is_empty() {
@@ -2409,6 +2419,13 @@ pub fn render_plot2d(doc: &Value, layout: &PrintLayout) -> Result<(String, Value
     }
     if has_right && !y2_full_label.trim().is_empty() && estimate_width(&y2_full_label, fonts.axis_label, false) > layout.height - 16.0 {
         label_clipped = true;
+    }
+    if outside && has_right && lh > 0.0 {
+        if let Some(rx) = y2_label_x {
+            if rx + fonts.axis_label * 0.55 > l_box.x {
+                label_clipped = true;
+            }
+        }
     }
     if lh > 0.0 && (raw_lw > l_box.w + 1.0 || (!outside && lh > main.height - 16.0)) {
         label_clipped = true;
@@ -2686,5 +2703,87 @@ mod tests {
         let (svg, _, ok, _) = render_plot2d(&doc, &layout).unwrap();
         assert!(ok);
         assert!(!svg.contains("onclick=") && !svg.contains("onmouseover="), "XSS leaked into plot2d svg: {svg}");
+    }
+
+    #[test]
+    fn dual_y_outside_legend_does_not_overlap_right_axis_label_and_multi_right_is_neutral() {
+        let xs: Vec<f64> = (0..=100).map(|i| i as f64 / 10.0).collect();
+        let mut sers: Vec<Value> = (0..8)
+            .map(|i| json!({
+                "name": format!("LeftCh {}", i + 1),
+                "x": xs,
+                "y": xs.iter().map(|x| i as f64 + x.sin()).collect::<Vec<_>>(),
+                "fit": "line",
+                "markerSize": 0
+            }))
+            .collect();
+        sers.push(json!({
+            "name": "Power",
+            "color": "#ff7f0e",
+            "yAxis": "right",
+            "x": [0, 2, 4, 6, 8, 10],
+            "y": [10, 20, 30, 40, 50, 60],
+            "fit": "spline"
+        }));
+        sers.push(json!({
+            "name": "Efficiency",
+            "color": "#2ca02c",
+            "yAxis": "right",
+            "x": [0, 2, 4, 6, 8, 10],
+            "y": [0, 45, 72, 80, 65, 40],
+            "fit": "spline"
+        }));
+        let doc = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "2d",
+            "plot2d": {
+                "yLabel": "Head (m)",
+                "y2Label": "RIGHT_AXIS_TITLE",
+                "series": sers
+            }
+        });
+        let job = options_from_args(&json!({"width": 1200, "height": 800, "scale": 1}), Path::new("dualy.svg"), true).unwrap();
+        let layout = PrintLayout::compute(&doc, &job).unwrap();
+        let (svg, rep, ok, _) = render_plot2d(&doc, &layout).unwrap();
+        assert!(ok);
+        assert_eq!(rep["quality"]["outside"], true, "expected outside=true: {}", rep["quality"]);
+        assert_eq!(rep["quality"]["labelClipped"], false, "expected labelClipped=false: {}", rep["quality"]);
+        // Default spline must not render redundant Natural Cubic Spline badge
+        assert!(!svg.contains("Natural Cubic Spline"), "spline should default showFormula=false");
+        // Multi-series right axis must use neutral axis color (#1e1e1c), not #ff7f0e
+        assert!(svg.contains("stroke=\"#1e1e1c\" stroke-width=\"1.6\""), "expected neutral right axis");
+        assert!(svg.contains("fill=\"#1e1e1c\"") && svg.contains("RIGHT_AXIS_TITLE"));
+        // Verify y2Label x < legend rect x
+        let y2_pos = svg.find("RIGHT_AXIS_TITLE").unwrap();
+        let y2_line = svg[..y2_pos].rfind("<text ").unwrap();
+        let y2_x_str = svg[y2_line..].split("x=\"").nth(1).unwrap().split('"').next().unwrap();
+        let y2_x: f64 = y2_x_str.parse().unwrap();
+        let leg_pos = svg.find("LeftCh 1").unwrap();
+        let leg_rect = svg[..leg_pos].rfind("<rect ").unwrap();
+        let leg_x_str = svg[leg_rect..].split("x=\"").nth(1).unwrap().split('"').next().unwrap();
+        let leg_x: f64 = leg_x_str.parse().unwrap();
+        assert!(y2_x < leg_x - 10.0, "y2Label x={y2_x} overlaps outside legend x={leg_x}");
+    }
+
+    #[test]
+    fn spline_explicit_show_formula_still_renders() {
+        let doc = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "2d",
+            "plot2d": {
+                "series": [{
+                    "name": "Sp",
+                    "x": [0, 1, 2, 3, 4],
+                    "y": [0, 1, 0, 1, 0],
+                    "fit": "spline",
+                    "showFormula": true
+                }]
+            }
+        });
+        let job = options_from_args(&json!({"width": 800, "height": 500, "scale": 1}), Path::new("sp.svg"), true).unwrap();
+        let layout = PrintLayout::compute(&doc, &job).unwrap();
+        let (svg, _, ok, _) = render_plot2d(&doc, &layout).unwrap();
+        assert!(ok);
+        assert!(svg.contains("Natural Cubic Spline"), "explicit showFormula=true should render badge");
     }
 }

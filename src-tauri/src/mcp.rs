@@ -994,7 +994,7 @@ pub fn run_stdio_mcp() {
                 "capabilities": { "tools": {} },
                 "serverInfo": {
                     "name": "veriplot",
-                    "version": "2.0.3"
+                    "version": "2.0.4"
                 }
             }),
             "ping" => json!({}),

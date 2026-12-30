@@ -345,7 +345,7 @@ fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, Stri
             .map(|s| s.to_ascii_lowercase())
             .unwrap_or_default();
         let content = if matches!(ext.as_str(), "xlsx" | "xls" | "xlsb" | "ods") {
-            let tbl = crate::table::read_path(&path, 0, None)?;
+            let tbl = crate::table::read_path(&path, usize::MAX, None)?;
             let esc = |s: &str| {
                 if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
                     format!("\"{}\"", s.replace('"', "\"\""))
@@ -363,16 +363,9 @@ fn open_csv_dialog(locale: Option<String>) -> Result<Option<OpenedProject>, Stri
                     .join(","),
             );
             out.push('\n');
-            for r in 0..tbl.parsed.source_rows {
+            for rec in &tbl.samples {
                 let row: Vec<String> = (0..tbl.parsed.columns.len())
-                    .map(|c| {
-                        let v = tbl.parsed.columns[c][r];
-                        if v.is_finite() {
-                            v.to_string()
-                        } else {
-                            String::new()
-                        }
-                    })
+                    .map(|c| esc(rec.get(c).unwrap_or("")))
                     .collect();
                 out.push_str(&row.join(","));
                 out.push('\n');
@@ -476,7 +469,7 @@ pub fn run() {
                 return;
             }
             CliAction::ShowVersion => {
-                println!("VeriPlot 2.0.3 (画个图吧, veriplot/v1)");
+                println!("VeriPlot 2.0.4 (画个图吧, veriplot/v1)");
                 return;
             }
             CliAction::RunMcp => {

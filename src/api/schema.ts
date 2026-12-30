@@ -539,7 +539,10 @@ export function normalizeProjectOrApiInput(
               : (['circle', 'square', 'triangle', 'diamond', 'cross'] as const)[idx % 5],
             yAxis: s.yAxis === 'right' ? 'right' : 'left',
             yOffset: typeof s.yOffset === 'number' && Number.isFinite(s.yOffset) ? s.yOffset : 0,
-            showFormula: s.showFormula !== false,
+            showFormula:
+              typeof s.showFormula === 'boolean'
+                ? s.showFormula
+                : (VALID_FITS.has(fitCandidate) ? fitCandidate : 'line') !== 'spline',
             analysisX,
             analysisY,
             rawPointCount,

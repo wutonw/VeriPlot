@@ -1157,8 +1157,8 @@ function drawCartesianPlot(
 
   // 右 Y 轴
   if (hasRight) {
-    const rightEntry = entries.find((e) => e.curve.visible && e.curve.yAxis === 'right');
-    const rColor = rightEntry?.curve.color ?? colors.textPrimary;
+    const rightEntries = entries.filter((e) => e.curve.visible && e.curve.yAxis === 'right');
+    const rColor = rightEntries.length === 1 ? rightEntries[0].curve.color : colors.axis;
     ctx.save();
     ctx.strokeStyle = rColor;
     ctx.fillStyle = rColor;

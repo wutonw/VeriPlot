@@ -179,10 +179,14 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             }
 
             let bar_w = pw / bin_count as f64;
+            let mut hist_rects: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(bin_count);
             for (i, &c) in counts.iter().enumerate() {
                 let bx = left + i as f64 * bar_w;
                 let bh = (c as f64 / y_max) * ph;
                 let by = bottom - bh;
+                if c > 0 {
+                    hist_rects.push((bx + 0.5, by, bx + (bar_w - 0.5).max(1.0), bottom));
+                }
                 parts.push(format!(
                     "<rect x=\"{:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{bh:.2}\" fill=\"{hist_color}\" fill-opacity=\"0.78\" stroke=\"{plot_bg}\" stroke-width=\"1.0\"/>",
                     bx + 0.5,
@@ -233,6 +237,9 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             let ch = stats_lines.len() as f64 * (fs_lbl * 1.55) + 12.0 * s;
             let cx = right - cw - 12.0 * s;
             let cy = top + 12.0 * s;
+            let legend_overlap = hist_rects.iter().any(|&(x0, y0, x1, y1)| {
+                x0 < cx + cw && x1 > cx && y0 < cy + ch && y1 > cy
+            });
             parts.push(format!("<rect x=\"{cx:.2}\" y=\"{cy:.2}\" width=\"{cw:.2}\" height=\"{ch:.2}\" rx=\"6\" fill=\"{badge_bg}\" stroke=\"{badge_border}\" stroke-width=\"1.1\"/>"));
             for (i, ln) in stats_lines.iter().enumerate() {
                 parts.push(format!(
@@ -272,7 +279,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 "binCount": bin_count,
                 "error": null,
                 "quality": {
-                    "legendOverlap": false,
+                    "legendOverlap": legend_overlap,
                     "labelClipped": label_clipped,
                     "pointsOutsideViewport": 0,
                     "invalidLogPoints": 0,
@@ -487,6 +494,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             let bw = inner_span / m.max(1.0);
             let zero_t = (0.0 - v_min) / (v_max - v_min);
 
+            let mut bar_rects: Vec<(f64, f64, f64, f64)> = Vec::new();
             for ci in 0..max_cats {
                 let lbl = cats.get(ci).cloned().unwrap_or_else(|| format!("{}", ci + 1));
                 let g_start = (if horizontal { top } else { left }) + ci as f64 * group_span + (group_span - inner_span) / 2.0;
@@ -506,7 +514,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                         let x_val = left + ((val - v_min) / (v_max - v_min)) * pw;
                         let rx = x_zero.min(x_val);
                         let rw = (x_val - x_zero).abs().max(1.0);
-                        parts.push(format!("<rect x=\"{rx:.2}\" y=\"{:.2}\" width=\"{rw:.2}\" height=\"{:.2}\" fill=\"{col}\"/>", by + 1.0, (bw - 2.0).max(2.0)));
+                        let ry = by + 1.0;
+                        let rh = (bw - 2.0).max(2.0);
+                        bar_rects.push((rx, ry, rx + rw, ry + rh));
+                        parts.push(format!("<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"{col}\"/>"));
                         let x_lo = left + ((val - err - v_min) / (v_max - v_min)) * pw;
                         let x_hi = left + ((val + err - v_min) / (v_max - v_min)) * pw;
                         if err > 0.0 {
@@ -529,7 +540,10 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                         let y_val = bottom - ((val - v_min) / (v_max - v_min)) * ph;
                         let ry = y_zero.min(y_val);
                         let rh = (y_val - y_zero).abs().max(1.0);
-                        parts.push(format!("<rect x=\"{:.2}\" y=\"{ry:.2}\" width=\"{:.2}\" height=\"{rh:.2}\" fill=\"{col}\"/>", bx + 1.0, (bw - 2.0).max(2.0)));
+                        let rx = bx + 1.0;
+                        let rw = (bw - 2.0).max(2.0);
+                        bar_rects.push((rx, ry, rx + rw, ry + rh));
+                        parts.push(format!("<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"{col}\"/>"));
                         if err > 0.0 {
                             let cx = bx + bw / 2.0;
                             let y_top = bottom - ((val + err - v_min) / (v_max - v_min)) * ph;
@@ -557,6 +571,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
             }
 
             let mut bar_legend_clipped = false;
+            let mut bar_legend_overlap = false;
             if show_legend && parsed_series.len() > 1 {
                 let max_w = parsed_series.iter().map(|(n, _, _, _)| estimate_width(n, fs_lbl, false)).fold(40.0_f64, f64::max);
                 let row_h = fs_lbl * 1.65;
@@ -567,6 +582,9 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                 }
                 let lx = right - lw - 12.0 * s;
                 let ly = top + 12.0 * s;
+                bar_legend_overlap = bar_rects.iter().any(|&(x0, y0, x1, y1)| {
+                    x0 < lx + lw && x1 > lx && y0 < ly + lh && y1 > ly
+                });
                 parts.push(format!("<rect x=\"{lx:.2}\" y=\"{ly:.2}\" width=\"{lw:.2}\" height=\"{lh:.2}\" rx=\"6\" fill=\"{badge_bg}\" stroke=\"{badge_border}\" stroke-width=\"1.1\"/>"));
                 for (i, (name, col, _, _)) in parsed_series.iter().enumerate() {
                     let cy = ly + 6.0 * s + row_h * (i as f64 + 0.5);
@@ -605,7 +623,7 @@ pub fn render_stats(doc: &Value, layout: &PrintLayout) -> Result<(String, Value,
                     })
                 }).collect::<Vec<_>>(),
                 "quality": {
-                    "legendOverlap": false,
+                    "legendOverlap": bar_legend_overlap,
                     "labelClipped": label_clipped,
                     "pointsOutsideViewport": 0,
                     "invalidLogPoints": 0,
@@ -714,5 +732,54 @@ mod tests {
         assert!(ok3);
         assert_eq!(trep["quality"]["labelClipped"], true, "expected labelClipped=true: {}", trep["quality"]);
         assert!(tsvg.contains("e-20"), "expected tiny-scale ticks around 1e-20: {tsvg}");
+    }
+
+    #[test]
+    fn stats_reports_real_legend_and_stats_card_overlap() {
+        let bar_hit = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "stats": {
+                "kind": "bar",
+                "categories": ["A", "B", "C"],
+                "series": [
+                    { "name": "LongSeriesNameOne", "values": [1, 2, 100] },
+                    { "name": "LongSeriesNameTwo", "values": [1, 2, 95] }
+                ]
+            }
+        });
+        let job = options_from_args(&json!({"width": 600, "height": 400, "scale": 1}), Path::new("bo.svg"), true).unwrap();
+        let layout = PrintLayout::compute(&bar_hit, &job).unwrap();
+        let (_, rep_hit, ok1, _) = render_stats(&bar_hit, &layout).unwrap();
+        assert!(ok1);
+        assert_eq!(rep_hit["quality"]["legendOverlap"], true, "expected bar legendOverlap=true: {}", rep_hit["quality"]);
+
+        let bar_clear = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "stats": {
+                "kind": "bar",
+                "categories": ["A", "B", "C"],
+                "series": [
+                    { "name": "S1", "values": [100, 10, 5] },
+                    { "name": "S2", "values": [90, 8, 4] }
+                ]
+            }
+        });
+        let (_, rep_clear, ok2, _) = render_stats(&bar_clear, &layout).unwrap();
+        assert!(ok2);
+        assert_eq!(rep_clear["quality"]["legendOverlap"], false, "expected bar legendOverlap=false: {}", rep_clear["quality"]);
+
+        let hist_hit = json!({
+            "apiVersion": "veriplot/v1",
+            "mode": "stats",
+            "stats": {
+                "kind": "histogram",
+                "values": [0, 1, 10, 10, 10, 10, 10, 10]
+            }
+        });
+        let (_, hrep, ok3, _) = render_stats(&hist_hit, &layout).unwrap();
+        assert!(ok3);
+        assert_eq!(hrep["quality"]["legendOverlap"], true, "expected histogram stats card overlap=true: {}", hrep["quality"]);
     }
 }
